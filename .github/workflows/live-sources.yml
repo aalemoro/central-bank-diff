@@ -1,0 +1,36 @@
+name: Live sources
+
+# Run by hand. Checks that the pages the fetchers depend on are reachable and
+# keeps a copy of what they returned, so parsers can be tested on real input.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    env:
+      AGENT: "central-bank-diff (+https://github.com/aalemoro/central-bank-diff)"
+    steps:
+      - name: Federal Reserve meeting calendar
+        run: |
+          mkdir -p out
+          curl -sSL --fail --max-time 60 -A "$AGENT" \
+            https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm -o out/fomc-calendar.html
+      - name: ECB monetary policy decisions
+        continue-on-error: true
+        run: |
+          curl -sSL --fail --max-time 60 -A "$AGENT" \
+            https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html -o out/ecb-decisions.html
+      - name: Summary
+        run: |
+          ls -l out
+          sha256sum out/*
+          grep -o 'monetary[0-9]\{8\}a\.htm' out/fomc-calendar.html | sort -u | tail -5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-sources
+          path: out/
+          retention-days: 7
