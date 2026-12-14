@@ -12,4 +12,5 @@
 - [ ] Timeline across meetings: how much of each statement was new, set against the similarity figures in Acosta and Meade (2015)
 - [ ] FOMC statements before 2021, from the Federal Reserve's historical pages
 - [ ] Method notes, data sources and limitations in `docs/`
+- [ ] CI on macOS and Windows
 - [ ] First tagged release

@@ -18,6 +18,8 @@ Early development, version 0.1.0.
 | ECB monetary policy statements | Not yet |
 | Any two plain-text files | Works |
 
+Tested in CI on Linux with Python 3.10 and 3.12; macOS and Windows are untested so far.
+
 Still to come: ECB statements, word-level highlighting, a tone measure, an HTML report and a timeline across meetings. See [ROADMAP.md](ROADMAP.md).
 
 ## Install
