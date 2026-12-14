@@ -4,6 +4,11 @@ name: Live sources
 # keeps a copy of what they returned, so parsers can be tested on real input.
 on:
   workflow_dispatch:
+    inputs:
+      print:
+        description: "Also print the pages to the log (gzip + base64), to copy them into tests/fixtures"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +24,15 @@ jobs:
           mkdir -p out
           curl -sSL --fail --max-time 60 -A "$AGENT" \
             https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm -o out/fomc-calendar.html
+      - name: Three most recent FOMC statements
+        run: |
+          grep -o 'monetary[0-9]\{8\}a\.htm' out/fomc-calendar.html | sort -u | tail -3 > latest.txt
+          cat latest.txt
+          while read -r page; do
+            sleep 1
+            curl -sSL --fail --max-time 60 -A "$AGENT" \
+              "https://www.federalreserve.gov/newsevents/pressreleases/$page" -o "out/fomc-$page"
+          done < latest.txt
       - name: ECB monetary policy decisions
         continue-on-error: true
         run: |
@@ -28,7 +42,14 @@ jobs:
         run: |
           ls -l out
           sha256sum out/*
-          grep -o 'monetary[0-9]\{8\}a\.htm' out/fomc-calendar.html | sort -u | tail -5
+      - name: Print the pages
+        if: ${{ inputs.print }}
+        run: |
+          for file in out/fomc-*; do
+            echo "-----BEGIN $(basename "$file")-----"
+            gzip -9 -c "$file" | base64 -w 76
+            echo "-----END $(basename "$file")-----"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: live-sources
