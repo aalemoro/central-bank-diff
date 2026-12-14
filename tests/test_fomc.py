@@ -92,6 +92,41 @@ def test_unclosed_paragraph_ends_where_the_next_block_starts():
     assert parse_statement(html).paragraphs == ("The Committee decided to maintain the target range.",)
 
 
+def test_related_information_panel_is_not_statement_text():
+    # Layout of the May 2022 statement, which links a second release in a side panel.
+    html = (
+        f'<div id="article">{HEADING}'
+        '<div class="col-xs-12 col-sm-8 col-md-8"><p>The Committee is highly attentive to inflation risks.</p></div>'
+        '<div class="col-xs-12 col-sm-4 col-md-4"><div class="panel panel-related">'
+        '<div class="panel-heading"><h5 class="panel-title text-capitalize">Related Information</h5></div>'
+        '<div class="panel-body"><p>Issued with this statement: <a href="/newsevents/pressreleases/'
+        'monetary20220504b.htm">Plans for Reducing the Size of the Federal Reserve\'s Balance Sheet</a></p></div>'
+        "</div></div></div>"
+    )
+    assert parse_statement(html).paragraphs == ("The Committee is highly attentive to inflation risks.",)
+
+
+def test_paragraph_that_is_only_a_link_is_not_statement_text():
+    html = (
+        f'<div id="article">{HEADING}<div><p>The Committee is highly attentive to inflation risks.</p>'
+        '<p> <a href="/newsevents/pressreleases/monetary20220504b.htm">Plans for Reducing the Size of the '
+        "Federal Reserve's Balance Sheet</a> </p></div></div>"
+    )
+    assert parse_statement(html).paragraphs == ("The Committee is highly attentive to inflation risks.",)
+
+
+def test_link_inside_a_sentence_keeps_its_text():
+    html = (
+        f'<div id="article">{HEADING}<div><p>The Committee decided to begin reducing its holdings, as described '
+        'in the <a href="/newsevents/pressreleases/monetary20220504b.htm">Plans for Reducing the Size of the '
+        "Federal Reserve's Balance Sheet</a>.</p></div></div>"
+    )
+    assert parse_statement(html).paragraphs == (
+        "The Committee decided to begin reducing its holdings, as described in the Plans for Reducing "
+        "the Size of the Federal Reserve's Balance Sheet.",
+    )
+
+
 @pytest.mark.parametrize(
     "html",
     [

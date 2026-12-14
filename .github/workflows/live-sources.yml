@@ -51,6 +51,9 @@ jobs:
                   notes.append(f"title is {statement.title!r}")
               if len(statement.paragraphs) < 3:
                   notes.append("fewer than three paragraphs")
+              loose = [text for text in statement.paragraphs if not text.endswith((".", ":", "?", '"'))]
+              if loose:
+                  notes.append(f"not a sentence: {loose[0][:60]!r}")
               remarks += bool(notes)
               print(
                   f"{meeting.date}  {len(statement.paragraphs):2d} paragraphs  "

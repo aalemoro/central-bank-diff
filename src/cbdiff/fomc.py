@@ -27,8 +27,11 @@ _MONTHS = {
     )
 }
 _DATE = re.compile(r"([A-Za-z]+) (\d{1,2}), (\d{4})")
-# Lines the press-release template adds below the statement.
-_TEMPLATE_LINES = ("For media inquiries", "Implementation Note issued")
+# The press-release template adds a contact line below the statement.
+_CONTACT_LINE = "For media inquiries"
+# Blocks of the article that hold no statement text: the heading (date, title,
+# release time, share menu) and the "Related Information" side panel.
+_ASIDES = frozenset({"heading", "panel"})
 # Elements that cannot sit inside a paragraph: opening one ends the paragraph,
 # which matters because the template leaves some <p> tags unclosed.
 _BLOCKS = frozenset({"p", "div", "ul", "ol", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6"})
@@ -82,8 +85,9 @@ def parse_calendar(html: str) -> list[Meeting]:
 def parse_statement(html: str) -> Statement:
     """Extract date, title and text from a statement page.
 
-    The release time, the media-contact line and the link to the
-    implementation note belong to the press-release template, not to the
+    The release time, the media-contact line and links to related documents
+    (a paragraph that is nothing but a link, such as the one to the
+    implementation note) belong to the press-release template, not to the
     statement, and are dropped. Raises ``ValueError`` when the page does not
     look like a statement.
     """
@@ -92,9 +96,9 @@ def parse_statement(html: str) -> Statement:
     parser.close()
 
     paragraphs = tuple(
-        paragraph
-        for paragraph in (_clean(raw) for raw in parser.paragraphs)
-        if paragraph and not paragraph.startswith(_TEMPLATE_LINES)
+        text
+        for text, linked in ((_clean(text), _clean(linked)) for text, linked in parser.paragraphs)
+        if text and text != linked and not text.startswith(_CONTACT_LINE)
     )
     date = _parse_date(_clean(parser.date))
     if date is None or not paragraphs:
@@ -144,18 +148,19 @@ class _LinkParser(HTMLParser):
 class _StatementParser(HTMLParser):
     """Collects date, title and body paragraphs from ``<div id="article">``.
 
-    Inside the article, the ``heading`` block holds the date, the title, the
-    release time and the share menu; every paragraph outside it is body text.
+    Each paragraph is kept as ``[text, linked]``, where ``linked`` is the part
+    of the text that sits inside links.
     """
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.date = ""
         self.title = ""
-        self.paragraphs: list[str] = []
+        self.paragraphs: list[list[str]] = []
         self._depth = 0  # <div> nesting inside the article; 0 means outside
-        self._heading_depth: int | None = None
+        self._aside_depth: int | None = None
         self._field: str | None = None  # "date", "title", "paragraph" or None
+        self._in_link = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
@@ -163,8 +168,8 @@ class _StatementParser(HTMLParser):
         if tag == "div":
             if self._depth:
                 self._depth += 1
-                if "heading" in classes and self._heading_depth is None:
-                    self._heading_depth = self._depth
+                if self._aside_depth is None and _ASIDES.intersection(classes):
+                    self._aside_depth = self._depth
             elif attributes.get("id") == "article":
                 self._depth = 1
         if not self._depth:
@@ -172,24 +177,28 @@ class _StatementParser(HTMLParser):
 
         if tag in _BLOCKS:
             self._field = None
-        if tag == "br" and self._field == "paragraph":
-            self.paragraphs[-1] += " "
+        if tag == "a":
+            self._in_link = True
+        elif tag == "br":
+            self.handle_data(" ")
         elif tag == "p" and "article__time" in classes:
             self._field = "date"
         elif tag == "h3" and "title" in classes:
             self._field = "title"
-        elif tag == "p" and self._heading_depth is None:
+        elif tag == "p" and self._aside_depth is None:
             self._field = "paragraph"
-            self.paragraphs.append("")
+            self.paragraphs.append(["", ""])
 
     def handle_endtag(self, tag: str) -> None:
         if not self._depth:
             return
         if tag in _BLOCKS:
             self._field = None
-        if tag == "div":
-            if self._heading_depth == self._depth:
-                self._heading_depth = None
+        if tag == "a":
+            self._in_link = False
+        elif tag == "div":
+            if self._aside_depth == self._depth:
+                self._aside_depth = None
             self._depth -= 1
 
     def handle_data(self, data: str) -> None:
@@ -198,4 +207,6 @@ class _StatementParser(HTMLParser):
         elif self._field == "title":
             self.title += data
         elif self._field == "paragraph":
-            self.paragraphs[-1] += data
+            self.paragraphs[-1][0] += data
+            if self._in_link:
+                self.paragraphs[-1][1] += data
