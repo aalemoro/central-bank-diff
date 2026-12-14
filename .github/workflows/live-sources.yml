@@ -31,6 +31,8 @@ jobs:
           cbdiff fomc 2026-10-28
           cbdiff fomc 2026-09-16 2026-12-09
           cbdiff fomc --json > /dev/null
+          cbdiff fomc --list --json > /dev/null
+          cbdiff fomc --refresh > /dev/null
       - name: Every statement on the calendar
         run: |
           python - <<'EOF'
