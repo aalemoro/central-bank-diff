@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-labelledby="title">
+  <title id="title">central-bank-diff</title>
+  <rect width="96" height="96" rx="21" fill="#14212B"/>
+  <g fill="none" stroke-width="7" stroke-linecap="round">
+    <!-- earlier statement: the same line, with the wording that was dropped -->
+    <path stroke="#F5F1E8" d="M22 32h26"/>
+    <path stroke="#D4674A" d="M59 32h15"/>
+    <!-- a line both statements share -->
+    <path stroke="#F5F1E8" stroke-opacity=".38" d="M22 48h52"/>
+    <!-- later statement: same opening, new wording -->
+    <path stroke="#F5F1E8" d="M22 64h26"/>
+    <path stroke="#58B39A" d="M59 64h7"/>
+  </g>
+</svg>
