@@ -68,3 +68,20 @@ def test_closing_quote_stays_with_its_sentence():
 
 def test_text_without_final_punctuation_is_kept():
     assert split_sentences("Inflation has eased. Hiring has slowed") == ["Inflation has eased.", "Hiring has slowed"]
+
+
+def test_blank_line_ends_a_sentence_without_final_punctuation():
+    text = (
+        "The Committee approved the following statement for release by a 12-0 vote:\n"
+        "\n"
+        "The Committee decided to raise the target range."
+    )
+    assert split_sentences(text) == [
+        "The Committee approved the following statement for release by a 12-0 vote:",
+        "The Committee decided to raise the target range.",
+    ]
+
+
+def test_blank_line_ends_a_sentence_that_closes_with_an_abbreviation():
+    text = "The decision is announced at 2:00 p.m.\r\n  \r\nA press conference follows."
+    assert split_sentences(text) == ["The decision is announced at 2:00 p.m.", "A press conference follows."]

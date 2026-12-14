@@ -60,7 +60,7 @@ for change in diff_statements(before_text, after_text):
 
 ## How it works
 
-1. **Sentences.** Whitespace is normalised and the text is split on sentence punctuation. Periods inside abbreviations (`U.S.`, `p.m.`) and initials (`Jerome H. Powell`) do not split.
+1. **Sentences.** A blank line always ends a sentence. Inside a paragraph, whitespace is normalised and the text is split on sentence punctuation. Periods inside abbreviations (`U.S.`, `p.m.`) and initials (`Jerome H. Powell`) do not split.
 2. **Exact matches.** Sentences that appear verbatim in both statements anchor the alignment.
 3. **Rewritten passages.** Between anchors, sentences are paired by word-level similarity. Among all order-preserving pairings above the threshold, the one with the highest total similarity wins. Paired sentences are reported as modified, the rest as removed or added.
 
@@ -68,7 +68,7 @@ Reading the `before` values in order gives back the earlier statement, and the `
 
 ### Limitations
 
-- A sentence that ends in an abbreviation (`... at 2:00 p.m.`) is merged with the one that follows.
+- A sentence that ends in an abbreviation (`... at 2:00 p.m.`) is merged with the one that follows it in the same paragraph.
 - Sentences that move to a different position are reported as removed and added, not as moved.
 - Similarity is lexical. Two sentences with the same meaning and different wording can fall below the threshold.
 

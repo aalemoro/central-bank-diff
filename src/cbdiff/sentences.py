@@ -18,6 +18,7 @@ _ABBREVIATIONS = frozenset(
 # A candidate boundary: sentence punctuation, optional closing quotes or
 # brackets, then whitespace.
 _BOUNDARY = re.compile(r"[.!?][\"'”’)\]]*\s+")
+_PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 _WHITESPACE = re.compile(r"\s+")
 _INITIAL = re.compile(r"[A-Z]\.")
 _OPENERS = "\"'“‘(["
@@ -26,12 +27,21 @@ _OPENERS = "\"'“‘(["
 def split_sentences(text: str) -> list[str]:
     """Split ``text`` into sentences.
 
-    Whitespace is normalised first, so line wrapping in the source does not
-    change the result. A period does not end a sentence when the next
-    character is lower case, when it closes a known abbreviation
+    A blank line always ends a sentence, so a heading or an introductory line
+    that closes with a colon stays separate from the paragraph below it.
+    Inside a paragraph whitespace is normalised first, so line wrapping in the
+    source does not change the result. A period does not end a sentence when
+    the next character is lower case, when it closes a known abbreviation
     ("U.S. Treasury securities"), or when it follows a single capital letter
     (the initial in "Jerome H. Powell").
     """
+    sentences: list[str] = []
+    for paragraph in _PARAGRAPH_BREAK.split(text.replace("\r\n", "\n")):
+        sentences.extend(_split_paragraph(paragraph))
+    return sentences
+
+
+def _split_paragraph(text: str) -> list[str]:
     text = _WHITESPACE.sub(" ", text).strip()
     if not text:
         return []
