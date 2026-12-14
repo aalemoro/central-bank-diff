@@ -1,6 +1,6 @@
 """Sentence-level diffs between consecutive central-bank policy statements."""
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"
 
 from .diff import Change, diff_statements, similarity  # noqa: E402
 from .sentences import split_sentences  # noqa: E402

@@ -4,7 +4,7 @@ What changed between one central-bank policy statement and the next.
 
 Markets read FOMC and ECB statements against the previous one: a sentence dropped, a qualifier softened, a new paragraph on risks. `cbdiff` makes that comparison explicit. It aligns two statements sentence by sentence and labels each sentence as unchanged, modified, added or removed.
 
-> **Status: early development.** The alignment core and the command-line tool work on local text files. Fetching statements directly from the Federal Reserve and the ECB comes next; see [ROADMAP.md](ROADMAP.md).
+> **Status: early development.** The tool compares local text files and FOMC statements fetched from federalreserve.gov (2021 onwards). ECB statements come next; see [ROADMAP.md](ROADMAP.md).
 
 ## Install
 
@@ -45,9 +45,19 @@ The two files in `examples/` are short texts written for this repository in the 
 | Command | What it does |
 | --- | --- |
 | `cbdiff BEFORE AFTER` | Print the sentence-level diff of two plain-text files |
-| `cbdiff BEFORE AFTER --json` | Print the alignment as JSON (`kind`, `before`, `after`, `similarity`) |
-| `cbdiff BEFORE AFTER --threshold 0.75` | Require more overlap before two sentences count as one modified sentence (default `0.6`) |
+| `cbdiff fomc` | Diff the latest FOMC statement against the one before it |
+| `cbdiff fomc 2026-10-28` | Diff the statement released on that day against the one before it |
+| `cbdiff fomc 2026-09-16 2026-12-09` | Diff two statements chosen by release day |
+| `cbdiff fomc --list` | List the statements on the Federal Reserve's calendar page: release day and address |
 | `cbdiff --version` | Print the version |
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Print the result as JSON (`kind`, `before`, `after`, `similarity` for every sentence) |
+| `--threshold 0.75` | Require more overlap before two sentences count as one modified sentence (default `0.6`) |
+| `--offline` | `fomc` only: use only pages that are already in the cache |
+| `--refresh` | `fomc` only: download pages again even when they are cached |
+| `--cache-dir DIR` | `fomc` only: where downloaded pages are kept |
 
 From Python:
 
