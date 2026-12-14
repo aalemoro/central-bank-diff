@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cbdiff"
+dynamic = ["version"]
+description = "Sentence-level diffs between consecutive central-bank policy statements."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Alessandro Gaudio" }]
+keywords = ["central banks", "monetary policy", "FOMC", "ECB", "text analysis"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Office/Business :: Financial",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+cbdiff = "cbdiff.cli:main"
+
+[project.urls]
+Repository = "https://github.com/aalemoro/central-bank-diff"
+
+[tool.setuptools.dynamic]
+version = { attr = "cbdiff.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
