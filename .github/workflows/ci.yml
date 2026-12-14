@@ -24,13 +24,18 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install
-        run: pip install -e ".[dev]"
-      - name: Tests
-        run: pytest -q
+      - name: Install, as in the README
+        run: pip install -e .
+      # The commands of the README that need no network. The ones that do
+      # are run by the "Live sources" workflow.
       - name: README commands
         run: |
           cbdiff examples/before.txt examples/after.txt
           cbdiff examples/before.txt examples/after.txt --json > /dev/null
           cbdiff examples/before.txt examples/after.txt --threshold 0.75 > /dev/null
+          cbdiff fomc --offline --cache-dir tests/fixtures
           cbdiff --version
+      - name: Development install
+        run: pip install -e ".[dev]"
+      - name: Tests
+        run: pytest -q

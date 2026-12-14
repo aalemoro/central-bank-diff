@@ -1,57 +1,86 @@
 name: Live sources
 
-# Run by hand. Checks that the pages the fetchers depend on are reachable and
-# keeps a copy of what they returned, so parsers can be tested on real input.
+# Run by hand. Runs the commands that need the network against the real
+# sites, checks that every statement on the calendar still parses, and keeps
+# a copy of the pages that were downloaded.
 on:
   workflow_dispatch:
     inputs:
       print:
-        description: "Also print the pages to the log (gzip + base64), to copy them into tests/fixtures"
-        type: boolean
-        default: false
+        description: "Cached pages to print to the log (glob under the cache directory), to copy into tests/fixtures"
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
-  fetch:
+  fomc:
     runs-on: ubuntu-latest
-    env:
-      AGENT: "central-bank-diff (+https://github.com/aalemoro/central-bank-diff)"
     steps:
-      - name: Federal Reserve meeting calendar
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install, as in the README
+        run: pip install -e .
+      - name: README commands that need the network
         run: |
-          mkdir -p out
-          curl -sSL --fail --max-time 60 -A "$AGENT" \
-            https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm -o out/fomc-calendar.html
-      - name: Three most recent FOMC statements
+          cbdiff fomc
+          cbdiff fomc --list
+          cbdiff fomc 2026-10-28
+          cbdiff fomc 2026-09-16 2026-12-09
+          cbdiff fomc --json > /dev/null
+      - name: Every statement on the calendar
         run: |
-          grep -o 'monetary[0-9]\{8\}a\.htm' out/fomc-calendar.html | sort -u | tail -3 > latest.txt
-          cat latest.txt
-          while read -r page; do
-            sleep 1
-            curl -sSL --fail --max-time 60 -A "$AGENT" \
-              "https://www.federalreserve.gov/newsevents/pressreleases/$page" -o "out/fomc-$page"
-          done < latest.txt
-      - name: ECB monetary policy decisions
+          python - <<'EOF'
+          import sys
+
+          from cbdiff import fomc, split_sentences
+          from cbdiff.fetch import Fetcher, default_cache_dir
+
+          pages = Fetcher(default_cache_dir())
+          meetings = fomc.parse_calendar(pages.get(fomc.CALENDAR_URL))
+          remarks = 0
+          for meeting in meetings:
+              statement = fomc.parse_statement(pages.get(meeting.url))
+              notes = []
+              if statement.date != meeting.date:
+                  notes.append(f"page is dated {statement.date}")
+              if "FOMC statement" not in statement.title:
+                  notes.append(f"title is {statement.title!r}")
+              if len(statement.paragraphs) < 3:
+                  notes.append("fewer than three paragraphs")
+              remarks += bool(notes)
+              print(
+                  f"{meeting.date}  {len(statement.paragraphs):2d} paragraphs  "
+                  f"{len(split_sentences(statement.text)):2d} sentences  "
+                  f"{statement.paragraphs[0][:48]!r} ... {statement.paragraphs[-1][:48]!r}  "
+                  + "; ".join(notes)
+              )
+          print(f"{len(meetings)} statements, {remarks} with remarks")
+          sys.exit(1 if remarks else 0)
+          EOF
+      - name: ECB monetary policy decisions are reachable
         continue-on-error: true
         run: |
-          curl -sSL --fail --max-time 60 -A "$AGENT" \
-            https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html -o out/ecb-decisions.html
-      - name: Summary
+          curl -sSL --fail --max-time 60 -o /dev/null -w "%{http_code} %{size_download} bytes\n" \
+            -A "central-bank-diff (+https://github.com/aalemoro/central-bank-diff)" \
+            https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html
+      - name: Print pages
+        if: ${{ always() && inputs.print != '' }}
+        env:
+          PAGES: ${{ inputs.print }}
         run: |
-          ls -l out
-          sha256sum out/*
-      - name: Print the pages
-        if: ${{ inputs.print }}
-        run: |
-          for file in out/fomc-*; do
+          cd ~/.cache/cbdiff
+          for file in $PAGES; do
             echo "-----BEGIN $(basename "$file")-----"
             gzip -9 -c "$file" | base64 -w 76
             echo "-----END $(basename "$file")-----"
           done
       - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
         with:
-          name: live-sources
-          path: out/
+          name: pages
+          path: ~/.cache/cbdiff
           retention-days: 7
