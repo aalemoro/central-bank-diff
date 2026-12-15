@@ -11,6 +11,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -39,7 +40,8 @@ class Fetcher:
 
     ``offline`` never touches the network and fails on pages that are not
     cached. ``refresh`` ignores cached copies, once per page. Downloads are
-    at least ``delay`` seconds apart.
+    at least ``delay`` seconds apart, and ``report`` is called with the
+    address of each one before the pause that precedes it.
     """
 
     def __init__(
@@ -51,6 +53,7 @@ class Fetcher:
         user_agent: str = USER_AGENT,
         delay: float = 1.0,
         timeout: float = 30.0,
+        report: Callable[[str], None] | None = None,
         urlopen=urllib.request.urlopen,
         monotonic=time.monotonic,
         sleep=time.sleep,
@@ -61,6 +64,7 @@ class Fetcher:
         self.user_agent = user_agent
         self.delay = delay
         self.timeout = timeout
+        self._report = report
         self._urlopen = urlopen
         self._monotonic = monotonic
         self._sleep = sleep
@@ -89,6 +93,8 @@ class Fetcher:
         return max_age is None or time.time() - path.stat().st_mtime <= max_age
 
     def _download(self, url: str) -> bytes:
+        if self._report is not None:
+            self._report(url)
         if self._last_download is not None:
             wait = self._last_download + self.delay - self._monotonic()
             if wait > 0:

@@ -183,6 +183,41 @@ def test_downloads_are_spaced_out_and_cache_hits_are_not(tmp_path):
     assert naps == [pytest.approx(0.75)]
 
 
+def test_each_download_is_announced_and_cache_hits_are_not(tmp_path):
+    site = Site({STATEMENT: b"statement", CALENDAR: b"calendar"})
+    announced = []
+    pages = fetcher(tmp_path, site, report=announced.append)
+
+    pages.get(STATEMENT)
+    pages.get(STATEMENT)
+    pages.get(CALENDAR)
+    assert announced == [STATEMENT, CALENDAR]
+
+
+def test_download_is_announced_before_the_pause_that_precedes_it(tmp_path):
+    events = []
+    site = Site({STATEMENT: b"statement", CALENDAR: b"calendar"})
+    pages = Fetcher(
+        tmp_path,
+        urlopen=site,
+        delay=5.0,
+        monotonic=lambda: 100.0,
+        sleep=lambda seconds: events.append(("pause", seconds)),
+        report=lambda url: events.append(("announced", url)),
+    )
+
+    pages.get(STATEMENT)
+    pages.get(CALENDAR)
+    assert events == [("announced", STATEMENT), ("announced", CALENDAR), ("pause", 5.0)]
+
+
+def test_nothing_is_announced_offline(tmp_path):
+    fetcher(tmp_path, Site({STATEMENT: b"statement"})).get(STATEMENT)
+    announced = []
+    fetcher(tmp_path, Site({}), offline=True, report=announced.append).get(STATEMENT)
+    assert announced == []
+
+
 @pytest.mark.parametrize(
     "url",
     [
