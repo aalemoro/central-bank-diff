@@ -1,12 +1,9 @@
 import json
-import urllib.error
 from pathlib import Path
 
 import pytest
 
-from cbdiff import cli
 from cbdiff.cli import main
-from cbdiff.fetch import Fetcher
 
 # The recorded pages are laid out like a cache, so --offline runs on them.
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -134,48 +131,7 @@ def test_page_that_is_not_a_statement_is_reported_with_its_address(capsys, tmp_p
     assert "does not look like an FOMC statement" in error
 
 
-# --- with a network ----------------------------------------------------------
-
-
-class Response:
-    def __init__(self, body: bytes) -> None:
-        self._body = body
-
-    def read(self) -> bytes:
-        return self._body
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc_info) -> None:
-        return None
-
-
-class RecordedSite:
-    """Serves the recorded pages in place of the network and logs what was asked for."""
-
-    def __init__(self) -> None:
-        self.urls = []
-
-    def __call__(self, request, timeout=None):
-        self.urls.append(request.full_url)
-        recorded = FIXTURES / request.full_url.removeprefix("https://")
-        if not recorded.is_file():
-            raise urllib.error.HTTPError(request.full_url, 404, "Not Found", None, None)
-        return Response(recorded.read_bytes())
-
-
-@pytest.fixture
-def site(monkeypatch, tmp_path):
-    """Route the command's downloads to the recorded pages, with an empty cache."""
-    recorded_site = RecordedSite()
-
-    def fetcher(cache_dir, **options):
-        return Fetcher(cache_dir, urlopen=recorded_site, delay=0, **options)
-
-    monkeypatch.setattr(cli, "Fetcher", fetcher)
-    monkeypatch.setenv("CBDIFF_CACHE_DIR", str(tmp_path / "cache"))
-    return recorded_site
+# --- with a network (the `site` fixture serves the recorded pages) ------------
 
 
 def test_first_run_downloads_the_calendar_and_the_two_statements(capsys, site):
@@ -216,10 +172,13 @@ def test_download_failure_is_reported_without_a_traceback(capsys, site):
     assert "Traceback" not in error
 
 
-def test_calendar_without_statements_is_reported(capsys, monkeypatch, tmp_path):
-    def empty_site(request, timeout=None):
-        return Response(b"<html><body><p>Scheduled maintenance.</p></body></html>")
+def test_downloads_are_a_second_apart(capsys, site):
+    run(capsys)
+    assert site.pauses == [1.0, 1.0]
 
-    monkeypatch.setattr(cli, "Fetcher", lambda cache_dir, **options: Fetcher(cache_dir, urlopen=empty_site, delay=0, **options))
-    error = fails(capsys, "--cache-dir", str(tmp_path))
+
+def test_calendar_without_statements_is_reported(capsys, site):
+    site.pages = {CALENDAR: b"<html><body><p>Scheduled maintenance.</p></body></html>"}
+    error = fails(capsys)
     assert "no statements found" in error
+    assert CALENDAR in error
