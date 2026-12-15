@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
+
+from .statement import Meeting, Statement
 
 CALENDAR_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
 
@@ -35,28 +36,6 @@ _ASIDES = frozenset({"heading", "panel"})
 # Elements that cannot sit inside a paragraph: opening one ends the paragraph,
 # which matters because the template leaves some <p> tags unclosed.
 _BLOCKS = frozenset({"p", "div", "ul", "ol", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6"})
-
-
-@dataclass(frozen=True)
-class Meeting:
-    """A meeting that has a statement: the day it was released and its page."""
-
-    date: dt.date
-    url: str
-
-
-@dataclass(frozen=True)
-class Statement:
-    """The text of one statement, as paragraphs in the order they appear."""
-
-    date: dt.date
-    title: str
-    paragraphs: tuple[str, ...]
-
-    @property
-    def text(self) -> str:
-        """Plain text with a blank line between paragraphs."""
-        return "\n\n".join(self.paragraphs)
 
 
 def parse_calendar(html: str) -> list[Meeting]:
