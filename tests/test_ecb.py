@@ -1,0 +1,441 @@
+import datetime as dt
+from pathlib import Path
+
+import pytest
+
+from cbdiff import diff_statements
+from cbdiff.ecb import INDEX_URL, parse_index, parse_statement, parse_year
+from cbdiff.statement import Meeting
+
+# Pages recorded from ecb.europa.eu; see tests/fixtures/README.md.
+PAGES = Path(__file__).resolve().parent / "fixtures" / "www.ecb.europa.eu"
+LISTS = "https://www.ecb.europa.eu/press/govcdec/mopo"
+RELEASES = "https://www.ecb.europa.eu/press/pr/date"
+
+
+def page(relative: str) -> str:
+    return (PAGES / relative).read_bytes().decode("utf-8-sig")
+
+
+def year_list(year: int) -> str:
+    return page(f"press/govcdec/mopo/{year}/html/index_include.en.html")
+
+
+def decision(name: str):
+    return parse_statement(page(f"press/pr/date/2026/html/{name}.en.html"))
+
+
+JULY, SEPTEMBER, OCTOBER = "ecb.mp260723~29f24d99bc", "ecb.mp260910~314e508016", "ecb.mp261029~9a493adf17"
+
+
+def kinds(changes):
+    return [change.kind for change in changes]
+
+
+# --- index of yearly lists ---------------------------------------------------
+
+
+def test_index_names_one_list_per_year():
+    lists = parse_index(page("press/govcdec/mopo/html/index.en.html"))
+    assert sorted(lists) == list(range(1990, 2027))
+    assert lists[2026] == f"{LISTS}/2026/html/index_include.en.html"
+    assert lists[1999] == f"{LISTS}/1999/html/index_include.en.html"
+
+
+def test_index_address_is_the_page_the_lists_are_relative_to():
+    assert INDEX_URL == f"{LISTS}/html/index.en.html"
+
+
+def test_spaces_between_the_lists_are_ignored():
+    html = "<dl data-snippets=' ../2027/html/index_include.en.html , ../2026/html/index_include.en.html '></dl>"
+    assert parse_index(html) == {
+        2027: f"{LISTS}/2027/html/index_include.en.html",
+        2026: f"{LISTS}/2026/html/index_include.en.html",
+    }
+
+
+def test_absolute_list_address_is_accepted():
+    html = f'<dl data-snippets="{LISTS}/2027/html/index_include.en.html"></dl>'
+    assert parse_index(html) == {2027: f"{LISTS}/2027/html/index_include.en.html"}
+
+
+@pytest.mark.parametrize(
+    "snippet",
+    [
+        "https://example.org/press/govcdec/mopo/2027/html/index_include.en.html",
+        "http://www.ecb.europa.eu/press/govcdec/mopo/2027/html/index_include.en.html",
+        "../2027/html/index_include.de.html",
+        "../../../pr/date/2027/html/index_include.en.html",
+        "../html/index_include.en.html",
+    ],
+    ids=["another site", "plain http", "another language", "another section", "no year"],
+)
+def test_snippet_that_is_not_a_yearly_list_is_ignored(snippet):
+    assert parse_index(f"<dl data-snippets='{snippet}'></dl>") == {}
+
+
+def test_page_without_lists_gives_an_empty_index():
+    assert parse_index("<html><body><p>Scheduled maintenance.</p></body></html>") == {}
+
+
+# --- yearly lists ------------------------------------------------------------
+
+
+def test_list_gives_the_decisions_of_the_year_oldest_first():
+    assert parse_year(year_list(2026)) == [
+        Meeting(dt.date(2026, 2, 5), f"{RELEASES}/2026/html/ecb.mp260205~001d26959b.en.html"),
+        Meeting(dt.date(2026, 3, 19), f"{RELEASES}/2026/html/ecb.mp260319~3057739775.en.html"),
+        Meeting(dt.date(2026, 4, 30), f"{RELEASES}/2026/html/ecb.mp260430~81b7179e6f.en.html"),
+        Meeting(dt.date(2026, 6, 11), f"{RELEASES}/2026/html/ecb.mp260611~4d41bd5e83.en.html"),
+        Meeting(dt.date(2026, 7, 23), f"{RELEASES}/2026/html/ecb.mp260723~29f24d99bc.en.html"),
+        Meeting(dt.date(2026, 9, 10), f"{RELEASES}/2026/html/ecb.mp260910~314e508016.en.html"),
+        Meeting(dt.date(2026, 10, 29), f"{RELEASES}/2026/html/ecb.mp261029~9a493adf17.en.html"),
+    ]
+
+
+def test_accounts_statements_and_combined_documents_are_not_decisions():
+    # The 2025 list also links eight accounts, six combined PDFs and two
+    # monetary policy statements with questions and answers.
+    meetings = parse_year(year_list(2025))
+    assert [meeting.date for meeting in meetings] == [
+        dt.date(2025, 1, 30),
+        dt.date(2025, 3, 6),
+        dt.date(2025, 4, 17),
+        dt.date(2025, 6, 5),
+        dt.date(2025, 7, 24),
+        dt.date(2025, 9, 11),
+        dt.date(2025, 10, 30),
+        dt.date(2025, 12, 18),
+    ]
+    assert all(meeting.url.startswith(f"{RELEASES}/2025/html/ecb.mp") for meeting in meetings)
+
+
+def entry(date: str, href: str, title: str) -> str:
+    """One entry of a yearly list, with its language menu, as the site writes it."""
+    return (
+        f'<dt isoDate="{date}"><div class="date">shown date</div></dt>'
+        f'<dd><div class="title"><a href="{href}"  >{title}</a></div>'
+        f'<div class="ecb-langSelector"><span class="offeredLanguage"><a class="arrow" lang="en" href="{href}">'
+        '<span class="ecb-full">English</span></a></span></div></dd>'
+    )
+
+
+def test_older_file_names_and_capitalised_titles_are_decisions_too():
+    # 2016: "pr160310.en.html", and one entry titled "Monetary Policy Decisions".
+    html = entry("2016-03-10", "/press/pr/date/2016/html/pr160310.en.html", "Monetary Policy Decisions")
+    assert parse_year(html) == [Meeting(dt.date(2016, 3, 10), f"{RELEASES}/2016/html/pr160310.en.html")]
+
+
+def test_other_press_releases_in_the_list_are_left_out():
+    html = entry("2020-03-12", "/press/pr/date/2020/html/ecb.mp200312~8d3aec3ff2.en.html", "Monetary policy decisions") + entry(
+        "2020-03-18",
+        "/press/pr/date/2020/html/ecb.pr200318_1~3949d6f266.en.html",
+        "ECB announces €750 billion Pandemic Emergency Purchase Programme (PEPP)",
+    )
+    assert [meeting.date for meeting in parse_year(html)] == [dt.date(2020, 3, 12)]
+
+
+def test_documents_listed_under_a_decision_keep_their_own_dates():
+    # An account is nested in the entry of its meeting, with a later date.
+    html = (
+        '<dt isoDate="2026-06-11"><div class="date">11 June 2026</div></dt><dd><div class="title">'
+        '<a href="/press/pr/date/2026/html/ecb.mp260611~4d41bd5e83.en.html">Monetary policy decisions</a></div>'
+        '<dl><dt isoDate="2026-07-09"><div class="date">9 July 2026</div></dt><dd><div class="title">'
+        '<a href="/press/accounts/2026/html/ecb.mg260709~0e7f8241c9.en.html">Meeting of 10-11 June 2026</a></div></dd></dl></dd>'
+        + entry("2026-04-30", "/press/pr/date/2026/html/ecb.mp260430~81b7179e6f.en.html", "Monetary policy decisions")
+    )
+    assert [meeting.date for meeting in parse_year(html)] == [dt.date(2026, 4, 30), dt.date(2026, 6, 11)]
+
+
+@pytest.mark.parametrize("date", ["", "11 June 2026", "2026-13-01"], ids=["missing", "not ISO", "impossible"])
+def test_entry_without_a_readable_date_is_left_out(date):
+    assert parse_year(entry(date, "/press/pr/date/2026/html/ecb.mp260611~4d41bd5e83.en.html", "Monetary policy decisions")) == []
+
+
+def test_decision_linked_on_another_site_is_left_out():
+    html = entry("2026-06-11", "https://example.org/press/pr/date/2026/html/ecb.mp260611.en.html", "Monetary policy decisions")
+    assert parse_year(html) == []
+
+
+def test_empty_list_gives_no_decisions():
+    # The lists before 1999 exist and are empty.
+    assert parse_year("\r\n") == []
+
+
+# --- decision pages ----------------------------------------------------------
+
+
+def test_date_and_title_come_from_the_press_release():
+    october = decision(OCTOBER)
+    assert october.date == dt.date(2026, 10, 29)
+    assert october.title == "Monetary policy decisions"
+
+
+def test_body_is_the_press_release_with_its_headings_and_nothing_else():
+    assert decision(OCTOBER).paragraphs == (
+        "The Governing Council today decided to keep the three key ECB interest rates unchanged. Energy prices "
+        "have continued to rise, posing upside risks to the inflation outlook and downside risks to the growth "
+        "outlook. While the full effects of the energy shock are still unfolding, underlying inflation has "
+        "remained broadly stable so far and wages do not show a material response at this stage. The increased "
+        "magnitude and duration of the energy shock, as well as the implications for indirect and second-round "
+        "effects, are likely to drive up inflation and lower growth. Financing conditions have tightened since "
+        "the Governing Council’s last meeting, which is likely to weigh on inflation and growth. The Governing "
+        "Council is committed to setting monetary policy to ensure that inflation stabilises at its 2% target "
+        "in the medium term.",
+        "The Governing Council remains well positioned to navigate the current elevated uncertainty. It will "
+        "follow a data-dependent and meeting-by-meeting approach to determining the appropriate monetary policy "
+        "stance. In particular, the Governing Council’s interest rate decisions will be based on its assessment "
+        "of the inflation outlook and the risks surrounding it, in light of the incoming economic and financial "
+        "data, as well as the dynamics of underlying inflation and the strength of monetary policy transmission. "
+        "The Governing Council is not pre-committing to a particular rate path.",
+        "Key ECB interest rates",
+        "The interest rates on the deposit facility, the main refinancing operations and the marginal lending "
+        "facility will remain unchanged at 2.50%, 2.65% and 2.90% respectively.",
+        "Asset purchase programme (APP) and pandemic emergency purchase programme (PEPP)",
+        "The APP and PEPP portfolios are declining at a measured and predictable pace, as the Eurosystem no "
+        "longer reinvests the principal payments from maturing securities.",
+        "The Governing Council stands ready to adjust all of its instruments within its mandate to ensure that "
+        "inflation stabilises at its 2% target in the medium term and to preserve the smooth functioning of "
+        "monetary policy transmission. Moreover, the Transmission Protection Instrument is available to counter "
+        "unwarranted, disorderly market dynamics that pose a serious threat to the transmission of monetary "
+        "policy across all euro area countries, thus allowing the Governing Council to more effectively deliver "
+        "on its price stability mandate.",
+        "The President of the ECB will comment on the considerations underlying these decisions at a press "
+        "conference starting at 14:45 CET today.",
+    )
+
+
+def test_non_breaking_space_becomes_a_plain_space():
+    # The source reads "by 25&nbsp;basis points".
+    assert decision(SEPTEMBER).paragraphs[0].startswith(
+        "The Governing Council today decided to raise the three key ECB interest rates by 25 basis points. "
+    )
+
+
+def test_text_separates_paragraphs_and_headings_with_a_blank_line():
+    assert (
+        "The Governing Council is not pre-committing to a particular rate path."
+        "\n\nKey ECB interest rates\n\nThe interest rates on the deposit facility,"
+    ) in decision(OCTOBER).text
+
+
+HEAD_2022 = '<div class="title"><ul><li>PRESS RELEASE</li></ul><h1>Monetary policy decisions</h1></div>'
+
+
+def release(inner: str) -> str:
+    """A page in the layout used since 2022, with the site's blocks around the press release."""
+    return (
+        "<html><body><nav><p>Monetary policy &amp; markets</p></nav><main>"
+        f'{HEAD_2022}<div class="section"><p class="ecb-publicationDate">17 December 2026 </p>{inner}</div>'
+        '<div class="related-topics"><h4>Related topics</h4><ul><li><a href="/x">Inflation</a></li></ul>'
+        '<div class="disclaimer center"><p><strong>Disclaimer</strong> Please note.</p></div></div>'
+        '<div class="address-box -top-arrow"><div class="headline">CONTACT</div><h2>European Central Bank</h2>'
+        "<ul><li>Sonnemannstrasse 20</li></ul><p>Reproduction is permitted provided that the source is acknowledged.</p>"
+        "</div></main><footer><p>Follow us</p></footer></body></html>"
+    )
+
+
+def test_navigation_related_topics_and_contact_box_are_not_text():
+    statement = parse_statement(release("<p>The Governing Council today decided to keep rates unchanged.</p>"))
+    assert statement.date == dt.date(2026, 12, 17)
+    assert statement.paragraphs == ("The Governing Council today decided to keep rates unchanged.",)
+
+
+def test_row_of_asterisks_is_not_text():
+    statement = parse_statement(release("<p>Rates are unchanged.</p><p>***</p><p>The Council stands ready.</p>"))
+    assert statement.paragraphs == ("Rates are unchanged.", "The Council stands ready.")
+
+
+def test_items_of_a_list_are_paragraphs():
+    # Layout of 8 October 2008, when the three rate cuts were given as bullet points.
+    statement = parse_statement(
+        release(
+            "<p>The Governing Council has taken the following monetary policy decisions:</p>"
+            "<ul><li>The minimum bid rate will be reduced by 50 basis points to 3.75 %.</li>"
+            "<li>The interest rate on the deposit facility will be reduced to 2.75 %.</li></ul>"
+            "<p>It remains imperative to avoid second-round effects.</p>"
+        )
+    )
+    assert statement.paragraphs == (
+        "The Governing Council has taken the following monetary policy decisions:",
+        "The minimum bid rate will be reduced by 50 basis points to 3.75 %.",
+        "The interest rate on the deposit facility will be reduced to 2.75 %.",
+        "It remains imperative to avoid second-round effects.",
+    )
+
+
+def test_line_break_inside_a_paragraph_separates_words():
+    statement = parse_statement(release("<p>Inflation is likely to stay above target.<br>Staff now see it at 2.5%.</p>"))
+    assert statement.paragraphs == ("Inflation is likely to stay above target. Staff now see it at 2.5%.",)
+
+
+def test_link_inside_a_paragraph_keeps_its_text():
+    statement = parse_statement(release('<p>Bank of England: <a href="http://www.bankofengland.co.uk">www.bankofengland.co.uk</a></p>'))
+    assert statement.paragraphs == ("Bank of England: www.bankofengland.co.uk",)
+
+
+BODY = "<p>At today's meeting the Governing Council decided that rates will remain unchanged.</p>"
+EXPECTED_BODY = ("At today's meeting the Governing Council decided that rates will remain unchanged.",)
+
+
+def test_layout_of_1999_to_2016_has_the_date_above_the_text():
+    html = (
+        '<main><div class="ecb-pressCategory">PRESS RELEASE</div>'
+        '<div class="title"><h1 class="ecb-pressContentTitle">Monetary policy decisions</h1></div>'
+        f'<div class="ecb-pressContentPubDate">4 March 1999</div><div class="section">{BODY}</div>'
+        '<div class="address-box -top-arrow"><p>Reproduction is permitted.</p></div></main>'
+    )
+    statement = parse_statement(html)
+    assert (statement.date, statement.title) == (dt.date(1999, 3, 4), "Monetary policy decisions")
+    assert statement.paragraphs == EXPECTED_BODY
+
+
+def test_layout_of_2015_wraps_the_text_in_an_article():
+    html = (
+        '<main><div class="title"><h1 class="ecb-pressContentTitle">Monetary policy decisions</h1></div>'
+        f'<div class="ecb-pressContentPubDate">22 January 2015</div><div class="section"><article>{BODY}</article></div></main>'
+    )
+    statement = parse_statement(html)
+    assert statement.date == dt.date(2015, 1, 22)
+    assert statement.paragraphs == EXPECTED_BODY
+
+
+def test_layout_of_2019_has_the_date_as_the_first_paragraph():
+    html = (
+        '<main><div class="title"><ul><li class="ecb-pressCategory">PRESS RELEASE</li></ul>'
+        '<h1 class="ecb-pressContentTitle">Monetary policy decisions</h1></div>'
+        f'<div class="section"><p class="ecb-pressContentPubDate">12 September 2019</p>{BODY}</div></main>'
+    )
+    statement = parse_statement(html)
+    assert statement.date == dt.date(2019, 9, 12)
+    assert statement.paragraphs == EXPECTED_BODY
+
+
+def test_layout_of_2020_has_the_date_beside_the_category():
+    html = (
+        '<main><div class="title"><ul><li class="ecb-pressCategory">PRESS RELEASE</li>'
+        '<li class="ecb-publicationDate">12 March 2020</li></ul>'
+        '<h1 class="ecb-pressContentTitle">Monetary policy decisions</h1></div>'
+        f'<div class="section">{BODY}</div></main>'
+    )
+    statement = parse_statement(html)
+    assert (statement.date, statement.title) == (dt.date(2020, 3, 12), "Monetary policy decisions")
+    assert statement.paragraphs == EXPECTED_BODY
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "",
+        "<html><body><h1>Page not found</h1><p>The page you requested is unavailable.</p></body></html>",
+        f'<main>{HEAD_2022}<div class="section"><p class="ecb-publicationDate">17 December 2026</p></div></main>',
+        f'<main>{HEAD_2022}<div class="section"><p>Rates are unchanged.</p></div></main>',
+        f'<main>{HEAD_2022}<div class="section"><p class="ecb-publicationDate">Soon</p><p>Rates are unchanged.</p></div></main>',
+        f'<main>{HEAD_2022}<div class="section"><p class="ecb-publicationDate">31 February 2026</p><p>Rates.</p></div></main>',
+    ],
+    ids=["empty", "error page", "no body text", "no date", "unreadable date", "impossible date"],
+)
+def test_page_that_is_not_a_press_release_is_rejected(html):
+    with pytest.raises(ValueError):
+        parse_statement(html)
+
+
+def test_index_page_is_not_mistaken_for_a_decision():
+    with pytest.raises(ValueError):
+        parse_statement(page("press/govcdec/mopo/html/index.en.html"))
+
+
+# --- real pairs of decisions -------------------------------------------------
+
+
+def test_july_to_september_2026():
+    changes = diff_statements(decision(JULY).text, decision(SEPTEMBER).text)
+    assert kinds(changes) == [
+        "modified",  # "keep the three key ECB interest rates unchanged" becomes "raise ... by 25 basis points"
+        "removed",  # outlook for energy prices close to the June baseline
+        "removed",  # uncertainty remains high
+        "removed",  # closely monitoring the intensity and duration of the shock
+        "added",  # the conflict continues to generate inflation pressures
+        "modified",  # "is committed to setting monetary policy" becomes "today's decision underscores the ... commitment"
+        "added",  # staff projections, headline inflation
+        "added",  # inflation excluding energy and food
+        "added",  # revision of the inflation baseline
+        "added",  # growth baseline
+        "added",  # upward revision of growth
+        "added",  # the outlook remains highly uncertain
+        "added",  # staff scenarios for the energy shock
+        "unchanged",  # well positioned to navigate the uncertainty
+        "unchanged",  # data-dependent and meeting-by-meeting approach
+        "unchanged",  # what the rate decisions will be based on
+        "unchanged",  # not pre-committing to a particular rate path
+        "unchanged",  # heading: Key ECB interest rates
+        "added",  # decided to raise the three key ECB interest rates
+        "modified",  # "will remain unchanged at 2.25%, ..." becomes "will be increased to 2.50%, ..., with effect from"
+        "unchanged",  # heading: APP and PEPP
+        "unchanged",  # portfolios are declining
+        "unchanged",  # stands ready to adjust all of its instruments
+        "unchanged",  # Transmission Protection Instrument
+        "unchanged",  # press conference at 14:45 CET
+    ]
+    decided = changes[0]
+    assert decided.before == "The Governing Council today decided to keep the three key ECB interest rates unchanged."
+    assert decided.after == (
+        "The Governing Council today decided to raise the three key ECB interest rates by 25 basis points."
+    )
+    assert decided.similarity == pytest.approx(24 / 31)
+    rates = changes[19]
+    assert rates.before.endswith("facility will remain unchanged at 2.25%, 2.40% and 2.65% respectively.")
+    assert rates.after.endswith(
+        "facility will be increased to 2.50%, 2.65% and 2.90% respectively, with effect from 16 September 2026."
+    )
+    assert rates.similarity == pytest.approx(36 / 57)
+
+
+def test_september_to_october_2026():
+    changes = diff_statements(decision(SEPTEMBER).text, decision(OCTOBER).text)
+    assert kinds(changes) == [
+        "modified",  # "raise ... by 25 basis points" becomes "keep ... unchanged"
+        "removed",  # the conflict continues to generate inflation pressures
+        "added",  # energy prices have continued to rise
+        "added",  # underlying inflation broadly stable, no material response of wages
+        "added",  # magnitude and duration of the energy shock
+        "added",  # financing conditions have tightened
+        "modified",  # "today's decision underscores the ... commitment" becomes "is committed"
+        "removed",  # staff projections, headline inflation
+        "removed",  # inflation excluding energy and food
+        "removed",  # revision of the inflation baseline
+        "removed",  # growth baseline
+        "removed",  # upward revision of growth
+        "removed",  # the outlook remains highly uncertain
+        "removed",  # staff scenarios for the energy shock
+        "modified",  # "the uncertainty caused by the conflict" becomes "the current elevated uncertainty"
+        "unchanged",  # data-dependent and meeting-by-meeting approach
+        "unchanged",  # what the rate decisions will be based on
+        "unchanged",  # not pre-committing to a particular rate path
+        "unchanged",  # heading: Key ECB interest rates
+        "removed",  # decided to raise the three key ECB interest rates
+        "modified",  # "will be increased to ..., with effect from 16 September 2026" becomes "will remain unchanged at"
+        "unchanged",  # heading: APP and PEPP
+        "unchanged",  # portfolios are declining
+        "unchanged",  # stands ready to adjust all of its instruments
+        "unchanged",  # Transmission Protection Instrument
+        "unchanged",  # press conference at 14:45 CET
+    ]
+    positioned = changes[14]
+    assert positioned.before == (
+        "With today’s decision, the Governing Council remains well positioned to navigate the uncertainty "
+        "caused by the conflict."
+    )
+    assert positioned.after == "The Governing Council remains well positioned to navigate the current elevated uncertainty."
+    assert positioned.similarity == pytest.approx(18 / 29)
+    rates = changes[20]
+    assert rates.after == (
+        "The interest rates on the deposit facility, the main refinancing operations and the marginal lending "
+        "facility will remain unchanged at 2.50%, 2.65% and 2.90% respectively."
+    )
+    assert rates.similarity == pytest.approx(42 / 57)
+
+
+def test_a_decision_compared_with_itself_is_unchanged():
+    text = decision(OCTOBER).text
+    assert set(kinds(diff_statements(text, text))) == {"unchanged"}
