@@ -8,9 +8,12 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 from ._html import MONTHS, clean
+from .fetch import Fetcher
 from .statement import Meeting, Statement
 
 CALENDAR_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+# The calendar gains a link on every meeting day.
+_CALENDAR_MAX_AGE = 3600.0
 
 _HOST = "www.federalreserve.gov"
 # On the calendar, the link labelled "HTML" under "Statement:" points here.
@@ -26,6 +29,31 @@ _ASIDES = frozenset({"heading", "panel"})
 # Elements that cannot sit inside a paragraph: opening one ends the paragraph,
 # which matters because the template leaves some <p> tags unclosed.
 _BLOCKS = frozenset({"p", "div", "ul", "ol", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6"})
+
+
+class Calendar:
+    """The statements linked from the calendar page, read through ``pages``.
+
+    The page is downloaded once, on first use, and a cached copy is reused
+    for an hour.
+    """
+
+    def __init__(self, pages: Fetcher) -> None:
+        self._pages = pages
+        self._meetings: list[Meeting] | None = None
+
+    def years(self) -> list[int]:
+        """Years that have at least one statement, in ascending order."""
+        return sorted({meeting.date.year for meeting in self._all()})
+
+    def year(self, year: int) -> list[Meeting]:
+        """Statements released in ``year``, oldest first."""
+        return [meeting for meeting in self._all() if meeting.date.year == year]
+
+    def _all(self) -> list[Meeting]:
+        if self._meetings is None:
+            self._meetings = parse_calendar(self._pages.get(CALENDAR_URL, max_age=_CALENDAR_MAX_AGE))
+        return self._meetings
 
 
 def parse_calendar(html: str) -> list[Meeting]:

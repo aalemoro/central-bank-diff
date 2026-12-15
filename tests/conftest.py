@@ -54,6 +54,24 @@ class RecordedSite:
         return Fetcher(cache_dir, urlopen=self, monotonic=lambda: 0.0, sleep=self.pauses.append, **options)
 
 
+class CountingPages:
+    """Wraps a fetcher and logs every page it is asked for, cached or not."""
+
+    def __init__(self, pages: Fetcher) -> None:
+        self._pages = pages
+        self.asked: list[str] = []
+
+    def get(self, url: str, **options) -> str:
+        self.asked.append(url)
+        return self._pages.get(url, **options)
+
+
+@pytest.fixture
+def recorded_pages():
+    """The recorded pages as a read-only cache that counts what is read from it."""
+    return CountingPages(Fetcher(FIXTURES, offline=True))
+
+
 @pytest.fixture
 def recorded_site():
     return RecordedSite()

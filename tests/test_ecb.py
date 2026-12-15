@@ -1,10 +1,13 @@
 import datetime as dt
+import os
+import time
 from pathlib import Path
 
 import pytest
 
 from cbdiff import diff_statements
-from cbdiff.ecb import INDEX_URL, parse_index, parse_statement, parse_year
+from cbdiff.ecb import INDEX_URL, Calendar, parse_index, parse_statement, parse_year
+from cbdiff.fetch import Fetcher
 from cbdiff.statement import Meeting
 
 # Pages recorded from ecb.europa.eu; see tests/fixtures/README.md.
@@ -439,3 +442,98 @@ def test_september_to_october_2026():
 def test_a_decision_compared_with_itself_is_unchanged():
     text = decision(OCTOBER).text
     assert set(kinds(diff_statements(text, text))) == {"unchanged"}
+
+
+# --- lists read through the fetcher ------------------------------------------
+
+
+def test_calendar_covers_the_years_since_1999():
+    # The index also names lists for 1990 to 1998, before the ECB set monetary policy.
+    calendar = Calendar(Fetcher(PAGES.parent, offline=True))
+    assert calendar.years() == list(range(1999, 2027))
+
+
+def test_yearly_list_is_downloaded_only_when_its_year_is_asked_for(recorded_site, tmp_path):
+    calendar = Calendar(recorded_site.fetcher(tmp_path))
+    assert calendar.years()[-1] == 2026
+    assert recorded_site.urls == [INDEX_URL]
+
+    assert [meeting.date for meeting in calendar.year(2026)][-1] == dt.date(2026, 10, 29)
+    assert len(calendar.year(2026)) == 7
+    assert recorded_site.urls == [INDEX_URL, f"{LISTS}/2026/html/index_include.en.html"]
+
+
+def test_index_and_lists_are_read_once_per_calendar(recorded_pages):
+    calendar = Calendar(recorded_pages)
+    calendar.years()
+    calendar.year(2026)
+    calendar.years()
+    calendar.year(2026)
+    assert recorded_pages.asked == [INDEX_URL, f"{LISTS}/2026/html/index_include.en.html"]
+
+
+def test_year_without_a_list_has_no_decisions_and_costs_no_request(recorded_site, tmp_path):
+    calendar = Calendar(recorded_site.fetcher(tmp_path))
+    assert calendar.year(2031) == []
+    assert calendar.year(1998) == []
+    assert recorded_site.urls == [INDEX_URL]
+
+
+THIS_YEAR = dt.datetime.now(dt.timezone.utc).year
+LAST_YEAR = THIS_YEAR - 1
+
+
+def serve_two_years(recorded_site) -> None:
+    """An index with the running year and the one before, each with one decision."""
+    recorded_site.pages = {
+        INDEX_URL: (
+            f"<dl data-snippets='../{THIS_YEAR}/html/index_include.en.html,"
+            f"../{LAST_YEAR}/html/index_include.en.html'></dl>"
+        ).encode(),
+        f"{LISTS}/{THIS_YEAR}/html/index_include.en.html": entry(
+            f"{THIS_YEAR}-01-30", f"/press/pr/date/{THIS_YEAR}/html/first.en.html", "Monetary policy decisions"
+        ).encode(),
+        f"{LISTS}/{LAST_YEAR}/html/index_include.en.html": entry(
+            f"{LAST_YEAR}-12-18", f"/press/pr/date/{LAST_YEAR}/html/last.en.html", "Monetary policy decisions"
+        ).encode(),
+    }
+
+
+def saved_at(cache: Path, year: int, when: dt.datetime) -> None:
+    """Pretend the cached list of ``year`` was downloaded at ``when``."""
+    cached = cache / f"www.ecb.europa.eu/press/govcdec/mopo/{year}/html/index_include.en.html"
+    os.utime(cached, (when.timestamp(), when.timestamp()))
+
+
+def downloads(recorded_site, year: int) -> int:
+    return recorded_site.urls.count(f"{LISTS}/{year}/html/index_include.en.html")
+
+
+def test_list_of_the_running_year_is_reused_for_an_hour(recorded_site, tmp_path):
+    serve_two_years(recorded_site)
+    assert [meeting.date for meeting in Calendar(recorded_site.fetcher(tmp_path)).year(THIS_YEAR)] == [dt.date(THIS_YEAR, 1, 30)]
+    Calendar(recorded_site.fetcher(tmp_path)).year(THIS_YEAR)
+    assert downloads(recorded_site, THIS_YEAR) == 1
+
+    saved_at(tmp_path, THIS_YEAR, dt.datetime.fromtimestamp(time.time() - 7200, dt.timezone.utc))
+    Calendar(recorded_site.fetcher(tmp_path)).year(THIS_YEAR)
+    assert downloads(recorded_site, THIS_YEAR) == 2
+
+
+def test_list_of_a_finished_year_is_kept_once_it_was_saved_after_the_year_ended(recorded_site, tmp_path):
+    serve_two_years(recorded_site)
+    Calendar(recorded_site.fetcher(tmp_path)).year(LAST_YEAR)
+    saved_at(tmp_path, LAST_YEAR, dt.datetime(THIS_YEAR, 1, 1, 0, 0, 1, tzinfo=dt.timezone.utc))
+
+    assert [meeting.date for meeting in Calendar(recorded_site.fetcher(tmp_path)).year(LAST_YEAR)] == [dt.date(LAST_YEAR, 12, 18)]
+    assert downloads(recorded_site, LAST_YEAR) == 1
+
+
+def test_list_of_a_finished_year_saved_before_its_end_is_downloaded_again(recorded_site, tmp_path):
+    # A copy from early December would miss the decision of the last meeting.
+    serve_two_years(recorded_site)
+    Calendar(recorded_site.fetcher(tmp_path)).year(LAST_YEAR)
+    saved_at(tmp_path, LAST_YEAR, dt.datetime(LAST_YEAR, 12, 10, tzinfo=dt.timezone.utc))
+
+    Calendar(recorded_site.fetcher(tmp_path)).year(LAST_YEAR)
+    assert downloads(recorded_site, LAST_YEAR) == 2

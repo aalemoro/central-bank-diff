@@ -1,10 +1,13 @@
 import datetime as dt
+import os
+import time
 from pathlib import Path
 
 import pytest
 
 from cbdiff import diff_statements
-from cbdiff.fomc import Meeting, parse_calendar, parse_statement
+from cbdiff.fetch import Fetcher
+from cbdiff.fomc import CALENDAR_URL, Calendar, Meeting, parse_calendar, parse_statement
 
 # Pages recorded from federalreserve.gov; see tests/fixtures/README.md.
 PAGES = Path(__file__).resolve().parent / "fixtures" / "www.federalreserve.gov"
@@ -249,3 +252,33 @@ def test_absolute_statement_link_is_accepted():
 def test_statement_link_to_another_site_is_ignored():
     html = '<a href="https://example.org/newsevents/pressreleases/monetary20270127a.htm">HTML</a>'
     assert parse_calendar(html) == []
+
+
+# --- calendar read through the fetcher ---------------------------------------
+
+
+def test_calendar_groups_the_statements_by_year():
+    calendar = Calendar(Fetcher(PAGES.parent, offline=True))
+    assert calendar.years() == [2021, 2022, 2023, 2024, 2025, 2026]
+    assert [meeting.date for meeting in calendar.year(2026)][-2:] == [dt.date(2026, 10, 28), dt.date(2026, 12, 9)]
+    assert len(calendar.year(2021)) == 8
+    assert calendar.year(2020) == []
+
+
+def test_calendar_page_is_read_once_however_many_years_are_asked_for(recorded_pages):
+    calendar = Calendar(recorded_pages)
+    calendar.years()
+    calendar.year(2026)
+    calendar.year(2025)
+    assert recorded_pages.asked == [CALENDAR_URL]
+
+
+def test_calendar_page_is_reused_for_an_hour(recorded_site, tmp_path):
+    Calendar(recorded_site.fetcher(tmp_path)).years()
+    Calendar(recorded_site.fetcher(tmp_path)).years()
+    assert recorded_site.urls == [CALENDAR_URL]
+
+    two_hours_ago = time.time() - 7200
+    os.utime(tmp_path / "www.federalreserve.gov/monetarypolicy/fomccalendars.htm", (two_hours_ago, two_hours_ago))
+    Calendar(recorded_site.fetcher(tmp_path)).years()
+    assert recorded_site.urls == [CALENDAR_URL, CALENDAR_URL]

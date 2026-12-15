@@ -4,13 +4,21 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import time
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 from ._html import MONTHS, clean
+from .fetch import Fetcher
 from .statement import Meeting, Statement
 
 INDEX_URL = "https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html"
+# The ECB has set monetary policy since January 1999. The index also names
+# lists for 1990 to 1998; they are not read.
+FIRST_YEAR = 1999
+# The index gains a list once a year, and the list of the running year gains
+# an entry on every meeting day.
+_LIST_MAX_AGE = 3600.0
 
 _HOST = "www.ecb.europa.eu"
 # The index page loads one list per year from an address of this form.
@@ -31,6 +39,47 @@ _BLOCKS = frozenset(
 )
 # Elements of the body whose text is kept, each as a paragraph of its own.
 _TEXT_BLOCKS = frozenset({"p", "li", "h2", "h3", "h4", "h5", "h6"})
+
+
+class Calendar:
+    """The decisions listed on ecb.europa.eu, read through ``pages`` one year at a time.
+
+    The index is downloaded on first use and the list of a year when that year
+    is asked for, so comparing two recent decisions costs two small pages, not
+    one per year since 1999.
+    """
+
+    def __init__(self, pages: Fetcher) -> None:
+        self._pages = pages
+        self._lists: dict[int, str] | None = None
+        self._meetings: dict[int, list[Meeting]] = {}
+
+    def years(self) -> list[int]:
+        """Years that have a list of decisions, in ascending order."""
+        return sorted(self._index())
+
+    def year(self, year: int) -> list[Meeting]:
+        """Decisions published in ``year``, oldest first."""
+        if year not in self._meetings:
+            url = self._index().get(year)
+            self._meetings[year] = [] if url is None else parse_year(self._pages.get(url, max_age=_list_max_age(year)))
+        return self._meetings[year]
+
+    def _index(self) -> dict[int, str]:
+        if self._lists is None:
+            lists = parse_index(self._pages.get(INDEX_URL, max_age=_LIST_MAX_AGE))
+            self._lists = {year: url for year, url in lists.items() if year >= FIRST_YEAR}
+        return self._lists
+
+
+def _list_max_age(year: int) -> float:
+    """How old a cached copy of the list of ``year`` may be.
+
+    A copy saved after the year ended is final. One saved earlier may lack the
+    last decisions of the year and is reused for an hour only.
+    """
+    year_end = dt.datetime(year + 1, 1, 1, tzinfo=dt.timezone.utc).timestamp()
+    return max(_LIST_MAX_AGE, time.time() - year_end)
 
 
 def parse_index(html: str) -> dict[int, str]:
