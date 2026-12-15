@@ -7,6 +7,7 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
+from ._html import MONTHS, clean
 from .statement import Meeting, Statement
 
 CALENDAR_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
@@ -16,17 +17,6 @@ _HOST = "www.federalreserve.gov"
 # Other releases use the same pattern (the 2025 notation vote on the
 # longer-run goals is monetary20250822a.htm), so the label matters too.
 _STATEMENT_PATH = re.compile(r"/newsevents/pressreleases/monetary(\d{4})(\d{2})(\d{2})[a-z]\.htm")
-_WHITESPACE = re.compile(r"\s+")
-_MONTHS = {
-    name: number
-    for number, name in enumerate(
-        (
-            "january", "february", "march", "april", "may", "june", "july",
-            "august", "september", "october", "november", "december",
-        ),
-        start=1,
-    )
-}
 _DATE = re.compile(r"([A-Za-z]+) (\d{1,2}), (\d{4})")
 # The press-release template adds a contact line below the statement.
 _CONTACT_LINE = "For media inquiries"
@@ -76,26 +66,22 @@ def parse_statement(html: str) -> Statement:
 
     paragraphs = tuple(
         text
-        for text, linked in ((_clean(text), _clean(linked)) for text, linked in parser.paragraphs)
+        for text, linked in ((clean(text), clean(linked)) for text, linked in parser.paragraphs)
         if text and text != linked and not text.startswith(_CONTACT_LINE)
     )
-    date = _parse_date(_clean(parser.date))
+    date = _parse_date(clean(parser.date))
     if date is None or not paragraphs:
         raise ValueError("this page does not look like an FOMC statement")
-    return Statement(date, _clean(parser.title), paragraphs)
-
-
-def _clean(text: str) -> str:
-    return _WHITESPACE.sub(" ", text).strip()
+    return Statement(date, clean(parser.title), paragraphs)
 
 
 def _parse_date(text: str) -> dt.date | None:
     """Read "December 09, 2026" without depending on the locale."""
     match = _DATE.fullmatch(text)
-    if match is None or match.group(1).lower() not in _MONTHS:
+    if match is None or match.group(1).lower() not in MONTHS:
         return None
     try:
-        return dt.date(int(match.group(3)), _MONTHS[match.group(1).lower()], int(match.group(2)))
+        return dt.date(int(match.group(3)), MONTHS[match.group(1).lower()], int(match.group(2)))
     except ValueError:
         return None
 
@@ -120,7 +106,7 @@ class _LinkParser(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "a" and self._href is not None:
-            self.links.append((self._href, _clean("".join(self._label))))
+            self.links.append((self._href, clean("".join(self._label))))
             self._href = None
 
 

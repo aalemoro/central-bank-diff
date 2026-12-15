@@ -7,6 +7,7 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
+from ._html import MONTHS, clean
 from .statement import Meeting, Statement
 
 INDEX_URL = "https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html"
@@ -19,17 +20,6 @@ _YEAR_LIST = re.compile(r"/press/govcdec/mopo/(\d{4})/html/index_include\.en\.ht
 # combined PDFs and other press releases.
 _DECISION_TITLE = "monetary policy decisions"
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-_WHITESPACE = re.compile(r"\s+")
-_MONTHS = {
-    name: number
-    for number, name in enumerate(
-        (
-            "january", "february", "march", "april", "may", "june", "july",
-            "august", "september", "october", "november", "december",
-        ),
-        start=1,
-    )
-}
 _DATE = re.compile(r"(\d{1,2}) ([A-Za-z]+) (\d{4})")
 # The publication date sits in an element of one of these classes: a <div>
 # above the text until 2016, later a <p> at its top or an <li> in the heading.
@@ -96,24 +86,20 @@ def parse_statement(html: str) -> Statement:
     parser.feed(html)
     parser.close()
 
-    paragraphs = tuple(text for text in map(_clean, parser.paragraphs) if text.strip("* "))
-    date = _parse_date(_clean(parser.date))
+    paragraphs = tuple(text for text in map(clean, parser.paragraphs) if text.strip("* "))
+    date = _parse_date(clean(parser.date))
     if date is None or not paragraphs:
         raise ValueError("this page does not look like an ECB press release")
-    return Statement(date, _clean(parser.title), paragraphs)
-
-
-def _clean(text: str) -> str:
-    return _WHITESPACE.sub(" ", text).strip()
+    return Statement(date, clean(parser.title), paragraphs)
 
 
 def _parse_date(text: str) -> dt.date | None:
     """Read "29 October 2026" without depending on the locale."""
     match = _DATE.fullmatch(text)
-    if match is None or match.group(2).lower() not in _MONTHS:
+    if match is None or match.group(2).lower() not in MONTHS:
         return None
     try:
-        return dt.date(int(match.group(3)), _MONTHS[match.group(2).lower()], int(match.group(1)))
+        return dt.date(int(match.group(3)), MONTHS[match.group(2).lower()], int(match.group(1)))
     except ValueError:
         return None
 
@@ -171,7 +157,7 @@ class _ListParser(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "a" and self._href is not None:
-            self.entries.append((self._date, self._href, _clean("".join(self._label))))
+            self.entries.append((self._date, self._href, clean("".join(self._label))))
             self._href = None
         elif tag == "div":
             self._in_title = False
