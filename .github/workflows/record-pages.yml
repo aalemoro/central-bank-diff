@@ -34,7 +34,9 @@ jobs:
 
           from cbdiff.fetch import FetchError, Fetcher, default_cache_dir
 
-          pages = Fetcher(default_cache_dir())
+          # Five seconds between requests: the longest pause asked for by the
+          # sites read so far (Crawl-delay in the robots.txt of ecb.europa.eu).
+          pages = Fetcher(default_cache_dir(), delay=5.0)
           failures = 0
           for url in os.environ["URLS"].split():
               try:
