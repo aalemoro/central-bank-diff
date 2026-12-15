@@ -1,6 +1,6 @@
 import pytest
 
-from cbdiff import Change, diff_statements, similarity
+from cbdiff import Change, Span, diff_statements, diff_words, similarity
 
 KEEP = "The Board seeks to keep inflation at 2 percent over the medium term."
 RATE_OLD = "In light of these considerations, the Board decided to keep the policy rate at 4.50 percent."
@@ -93,3 +93,85 @@ def test_similarity_ignores_case_and_is_symmetric():
     assert similarity("The Board decided", "the board decided") == 1.0
     assert similarity(RATE_OLD, RATE_NEW) == similarity(RATE_NEW, RATE_OLD)
     assert similarity(KEEP, "") == 0.0
+
+
+# --- words inside a modified sentence -----------------------------------------
+
+
+def test_changed_word_is_a_removal_and_an_addition():
+    assert diff_words(
+        "Economic activity is expanding at a solid pace.",
+        "Economic activity is expanding at a strong pace.",
+    ) == [
+        Span("unchanged", "Economic activity is expanding at a"),
+        Span("removed", "solid"),
+        Span("added", "strong"),
+        Span("unchanged", "pace."),
+    ]
+
+
+def test_neighbouring_words_with_the_same_fate_form_one_span():
+    assert diff_words(RATE_OLD, RATE_NEW) == [
+        Span("unchanged", "In light of these considerations, the Board decided to"),
+        Span("removed", "keep"),
+        Span("added", "lower"),
+        Span("unchanged", "the policy rate"),
+        Span("removed", "at 4.50"),
+        Span("added", "by 0.25 percentage point to 4.25"),
+        Span("unchanged", "percent."),
+    ]
+
+
+def test_words_inserted_without_replacing_any_are_only_added():
+    assert diff_words("The Board will act.", "The Board will act as appropriate.") == [
+        Span("unchanged", "The Board will"),
+        Span("removed", "act."),
+        Span("added", "act as appropriate."),
+    ]
+    assert diff_words("Inflation remains elevated.", "Inflation remains somewhat elevated.") == [
+        Span("unchanged", "Inflation remains"),
+        Span("added", "somewhat"),
+        Span("unchanged", "elevated."),
+    ]
+
+
+def test_dropped_words_are_only_removed():
+    assert diff_words("Inflation remains somewhat elevated.", "Inflation remains elevated.") == [
+        Span("unchanged", "Inflation remains"),
+        Span("removed", "somewhat"),
+        Span("unchanged", "elevated."),
+    ]
+
+
+def test_case_and_punctuation_are_part_of_a_word():
+    # similarity() ignores case; the reader of a diff should still see it.
+    assert diff_words("the board decided", "The Board decided") == [
+        Span("removed", "the board"),
+        Span("added", "The Board"),
+        Span("unchanged", "decided"),
+    ]
+    assert diff_words("by a 12 – 0 vote:", "by a 12-0 vote:") == [
+        Span("unchanged", "by a"),
+        Span("removed", "12 – 0"),
+        Span("added", "12-0"),
+        Span("unchanged", "vote:"),
+    ]
+
+
+def test_spacing_is_not_a_change():
+    assert diff_words("Inflation  remains\televated.", "Inflation remains elevated.") == [
+        Span("unchanged", "Inflation remains elevated.")
+    ]
+
+
+def test_sentence_without_a_counterpart_is_one_span():
+    assert diff_words("", KEEP) == [Span("added", KEEP)]
+    assert diff_words(KEEP, "") == [Span("removed", KEEP)]
+    assert diff_words("", "") == []
+
+
+@pytest.mark.parametrize("before, after", [(RATE_OLD, RATE_NEW), (COMMIT, DATA), (KEEP, KEEP)])
+def test_both_versions_can_be_read_back_from_the_spans(before, after):
+    spans = diff_words(before, after)
+    assert " ".join(span.text for span in spans if span.kind != "added") == before
+    assert " ".join(span.text for span in spans if span.kind != "removed") == after

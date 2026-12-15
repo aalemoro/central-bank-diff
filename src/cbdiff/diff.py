@@ -9,6 +9,7 @@ from typing import Literal
 from .sentences import split_sentences
 
 Kind = Literal["unchanged", "modified", "added", "removed"]
+WordKind = Literal["unchanged", "added", "removed"]
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,14 @@ class Change:
     before: str | None
     after: str | None
     similarity: float
+
+
+@dataclass(frozen=True)
+class Span:
+    """Consecutive words of a sentence that share the same fate."""
+
+    kind: WordKind
+    text: str
 
 
 def similarity(a: str, b: str) -> float:
@@ -57,6 +66,27 @@ def diff_statements(before: str, after: str, *, threshold: float = 0.6) -> list[
         else:
             changes.extend(_align_block(old[i1:i2], new[j1:j2], threshold))
     return changes
+
+
+def diff_words(before: str, after: str) -> list[Span]:
+    """What changed between two versions of a sentence, word by word.
+
+    Words are compared as written, so a change of case or punctuation shows.
+    Reading the ``unchanged`` and ``removed`` spans in order gives back
+    ``before``, and the ``unchanged`` and ``added`` ones give back ``after``,
+    up to spacing.
+    """
+    old, new = before.split(), after.split()
+    spans: list[Span] = []
+    for tag, i1, i2, j1, j2 in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if tag == "equal":
+            spans.append(Span("unchanged", " ".join(old[i1:i2])))
+            continue
+        if i1 < i2:
+            spans.append(Span("removed", " ".join(old[i1:i2])))
+        if j1 < j2:
+            spans.append(Span("added", " ".join(new[j1:j2])))
+    return spans
 
 
 def _align_block(old: list[str], new: list[str], threshold: float) -> list[Change]:
