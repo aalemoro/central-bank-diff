@@ -2,14 +2,10 @@ name: Live sources
 
 # Run by hand. Runs the commands that need the network against the real
 # sites, checks that every statement on the calendar still parses, and keeps
-# a copy of the pages that were downloaded.
+# a copy of the pages that were downloaded. To record a page for
+# tests/fixtures, use the "Record pages" workflow.
 on:
   workflow_dispatch:
-    inputs:
-      print:
-        description: "Cached pages to print to the log (glob under the cache directory), to copy into tests/fixtures"
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -72,17 +68,6 @@ jobs:
           curl -sSL --fail --max-time 60 -o /dev/null -w "%{http_code} %{size_download} bytes\n" \
             -A "central-bank-diff (+https://github.com/aalemoro/central-bank-diff)" \
             https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html
-      - name: Print pages
-        if: ${{ always() && inputs.print != '' }}
-        env:
-          PAGES: ${{ inputs.print }}
-        run: |
-          cd ~/.cache/cbdiff
-          for file in $PAGES; do
-            echo "-----BEGIN $(basename "$file")-----"
-            gzip -9 -c "$file" | base64 -w 76
-            echo "-----END $(basename "$file")-----"
-          done
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:

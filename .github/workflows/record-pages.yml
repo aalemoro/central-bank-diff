@@ -1,0 +1,67 @@
+name: Record pages
+
+# Run by hand. Downloads the given pages with the package's own fetcher (same
+# User-Agent, same pause between requests) and prints them to the log, so that
+# a page can be copied into tests/fixtures byte for byte.
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: "Pages to download (https addresses separated by spaces)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e .
+      - name: Download
+        env:
+          URLS: ${{ inputs.urls }}
+        run: |
+          python - <<'EOF'
+          import os
+          import sys
+
+          from cbdiff.fetch import FetchError, Fetcher, default_cache_dir
+
+          pages = Fetcher(default_cache_dir())
+          failures = 0
+          for url in os.environ["URLS"].split():
+              try:
+                  print(f"{len(pages.get(url)):8d} characters  {url}")
+              except (FetchError, ValueError) as error:
+                  failures += 1
+                  print(f"  failed            {error}")
+          sys.exit(1 if failures else 0)
+          EOF
+      # Each file is printed gzip-compressed and base64-encoded between two
+      # marker lines, after a line with its SHA-256 and size.
+      - name: Print
+        if: ${{ always() }}
+        run: |
+          mkdir -p ~/.cache/cbdiff
+          cd ~/.cache/cbdiff
+          find . -type f | sort | while read -r file; do
+            file=${file#./}
+            echo "$(sha256sum < "$file" | cut -d' ' -f1)  $(wc -c < "$file") bytes  $file"
+            echo "-----BEGIN $file-----"
+            gzip -9 -c "$file" | base64 -w 76
+            echo "-----END $file-----"
+          done
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: pages
+          path: ~/.cache/cbdiff
+          retention-days: 7
+          if-no-files-found: ignore
