@@ -42,7 +42,10 @@ def test_latest_decision_is_compared_with_the_one_before(capsys):
         f"after:  {OCTOBER}",
         "",
     ]
-    assert out[4].startswith("~ The Governing Council today decided to raise the three key ECB interest rates")
+    assert out[4:6] == [
+        "~ The Governing Council today decided to [-raise-] the three key ECB interest rates [-by 25 basis points.-]",
+        "  -> The Governing Council today decided to {+keep+} the three key ECB interest rates {+unchanged.+}",
+    ]
     assert out[-1] == "9 unchanged, 4 modified, 4 added, 9 removed"
 
 

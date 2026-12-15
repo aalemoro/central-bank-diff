@@ -19,12 +19,13 @@ from pathlib import Path
 from typing import Protocol
 
 from . import __version__, ecb, fomc
-from .diff import Change, diff_statements
+from .diff import Change, diff_statements, diff_words
 from .fetch import FetchError, Fetcher, default_cache_dir
 from .statement import Meeting, Statement
 
 _KINDS = ("unchanged", "modified", "added", "removed")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_RED, _GREEN, _RESET = "\x1b[31m", "\x1b[32m", "\x1b[0m"
 
 
 class _Calendar(Protocol):
@@ -85,17 +86,36 @@ _SOURCES = {
 }
 
 
-def render(changes: list[Change]) -> str:
-    """Plain-text view: one sentence per line, prefixed by what happened to it."""
+def render(changes: list[Change], *, color: bool = False) -> str:
+    """Plain-text view: one sentence per line, prefixed by what happened to it.
+
+    Inside a modified sentence the words that went are marked ``[-...-]`` in
+    the earlier version and the words that came ``{+...+}`` in the later one,
+    the marks of ``git diff --word-diff``. With ``color``, what was removed is
+    also painted red and what was added green.
+    """
+    red, green = (_RED, _GREEN) if color else ("", "")
+    reset = _RESET if color else ""
     lines: list[str] = []
     for change in changes:
         if change.kind == "modified":
-            lines.append(f"~ {change.before}")
-            lines.append(f"  -> {change.after}")
+            spans = diff_words(change.before, change.after)
+            earlier = [
+                f"{red}[-{span.text}-]{reset}" if span.kind == "removed" else span.text
+                for span in spans
+                if span.kind != "added"
+            ]
+            later = [
+                f"{green}{{+{span.text}+}}{reset}" if span.kind == "added" else span.text
+                for span in spans
+                if span.kind != "removed"
+            ]
+            lines.append("~ " + " ".join(earlier))
+            lines.append("  -> " + " ".join(later))
         elif change.kind == "removed":
-            lines.append(f"- {change.before}")
+            lines.append(f"{red}- {change.before}{reset}")
         elif change.kind == "added":
-            lines.append(f"+ {change.after}")
+            lines.append(f"{green}+ {change.after}{reset}")
         else:
             lines.append(f"  {change.before}")
     counts = {kind: sum(change.kind == kind for change in changes) for kind in _KINDS}
@@ -134,9 +154,9 @@ def _files(arguments: list[str]) -> int:
         parser.exit(2, f"cbdiff: {error}\n")
 
     if args.json:
-        _emit(_to_json([asdict(change) for change in changes]))
+        _emit(_to_json([_as_json(change) for change in changes]))
     else:
-        _emit(render(changes))
+        _emit(render(changes, color=_use_color(args.color)))
     return 0
 
 
@@ -205,7 +225,7 @@ def _statements(source: _Source, arguments: list[str]) -> int:
         result = {
             "before": _describe(before),
             "after": _describe(after),
-            "changes": [asdict(change) for change in changes],
+            "changes": [_as_json(change) for change in changes],
         }
         _emit(_to_json(result))
     else:
@@ -215,7 +235,7 @@ def _statements(source: _Source, arguments: list[str]) -> int:
             f"after:  {after.url}",
             "",
         ]
-        _emit("\n".join(header) + "\n" + render(changes))
+        _emit("\n".join(header) + "\n" + render(changes, color=_use_color(args.color)))
     return 0
 
 
@@ -226,6 +246,12 @@ def _add_diff_options(parser: argparse.ArgumentParser) -> None:
         type=float,
         default=0.6,
         help="minimum word similarity for two sentences to count as one modified sentence (default: 0.6)",
+    )
+    parser.add_argument(
+        "--color",
+        choices=("auto", "always", "never"),
+        default="auto",
+        help="paint removed text red and added text green: auto (the default) does it on a terminal only",
     )
 
 
@@ -327,6 +353,21 @@ def _text(source: _Source, pages: Fetcher, meeting: Meeting) -> str:
         return source.parse(html).text
     except ValueError as error:
         raise ValueError(f"{meeting.url}: {error} (--refresh downloads the page again)") from None
+
+
+def _use_color(choice: str) -> bool:
+    """``auto`` means a terminal that has not asked for plain text (``NO_COLOR``, ``TERM=dumb``)."""
+    if choice != "auto":
+        return choice == "always"
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+def _as_json(change: Change) -> dict[str, object]:
+    """A change with, for a modified sentence, its word-level spans under ``words``."""
+    words = None
+    if change.kind == "modified":
+        words = [asdict(span) for span in diff_words(change.before, change.after)]
+    return {**asdict(change), "words": words}
 
 
 def _describe(meeting: Meeting) -> dict[str, str]:

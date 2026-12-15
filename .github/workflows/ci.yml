@@ -33,6 +33,7 @@ jobs:
           cbdiff examples/before.txt examples/after.txt
           cbdiff examples/before.txt examples/after.txt --json > /dev/null
           cbdiff examples/before.txt examples/after.txt --threshold 0.75 > /dev/null
+          cbdiff examples/before.txt examples/after.txt --color always
           cbdiff fomc --offline --cache-dir tests/fixtures
           cbdiff --version
       - name: Command shown in tests/fixtures/README.md

@@ -39,6 +39,19 @@ def test_latest_statement_is_compared_with_the_one_before(capsys):
     assert out[-1] == "7 unchanged, 2 modified, 1 added, 2 removed"
 
 
+def test_changed_words_are_marked_in_fetched_statements(capsys):
+    out = run(capsys, *RECORDED)
+    assert out[4:6] == [
+        "~ The Federal Open Market Committee approved the following statement for release by a [-10 – 2-] vote:",
+        "  -> The Federal Open Market Committee approved the following statement for release by a {+12-0+} vote:",
+    ]
+
+
+def test_color_can_be_forced_for_fetched_statements(capsys):
+    out = run(capsys, "--color", "always", *RECORDED)
+    assert out[4].endswith("for release by a \x1b[31m[-10 – 2-]\x1b[0m vote:")
+
+
 def test_one_date_selects_the_later_statement(capsys):
     out = run(capsys, "2026-10-28", *RECORDED)
     assert out[0] == "FOMC statements: 2026-09-16 -> 2026-10-28"
