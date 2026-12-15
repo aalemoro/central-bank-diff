@@ -1,11 +1,16 @@
 name: Live sources
 
 # Run by hand. Runs the commands that need the network against the real
-# sites, checks that every statement on the calendar still parses, and keeps
-# a copy of the pages that were downloaded. To record a page for
-# tests/fixtures, use the "Record pages" workflow.
+# sites, checks that the statements still parse, and keeps a copy of the
+# pages that were downloaded. To record a page for tests/fixtures, use the
+# "Record pages" workflow.
 on:
   workflow_dispatch:
+    inputs:
+      ecb_since:
+        description: "First year of ECB decisions to parse (default: the year before the latest; 1999 for all, about half an hour)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -24,6 +29,7 @@ jobs:
         run: |
           cbdiff fomc
           cbdiff fomc --list
+          cbdiff fomc --list --since 2025
           cbdiff fomc 2026-10-28
           cbdiff fomc 2026-09-16 2026-12-09
           cbdiff fomc --json > /dev/null
@@ -62,15 +68,98 @@ jobs:
           print(f"{len(meetings)} statements, {remarks} with remarks")
           sys.exit(1 if remarks else 0)
           EOF
-      - name: ECB monetary policy decisions are reachable
-        continue-on-error: true
-        run: |
-          curl -sSL --fail --max-time 60 -o /dev/null -w "%{http_code} %{size_download} bytes\n" \
-            -A "central-bank-diff (+https://github.com/aalemoro/central-bank-diff)" \
-            https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
-          name: pages
+          name: pages-fomc
+          path: ~/.cache/cbdiff
+          retention-days: 7
+
+  ecb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install, as in the README
+        run: pip install -e .
+      - name: README commands that need the network
+        run: |
+          cbdiff ecb
+          cbdiff ecb --list
+          cbdiff ecb --list --since 2024
+          cbdiff ecb 2026-09-10
+          cbdiff ecb 2026-07-23 2026-10-29
+          cbdiff ecb --json > /dev/null
+          cbdiff ecb --list --json > /dev/null
+          cbdiff ecb --refresh > /dev/null
+      # Five seconds between requests, as the site's robots.txt asks: a year
+      # of decisions takes under a minute, all of them since 1999 about half
+      # an hour.
+      - name: Every decision since the chosen year
+        env:
+          SINCE: ${{ inputs.ecb_since }}
+        run: |
+          python - <<'EOF'
+          import os
+          import re
+          import sys
+
+          from cbdiff import ecb, split_sentences
+          from cbdiff.fetch import FetchError, Fetcher, default_cache_dir
+
+          pages = Fetcher(default_cache_dir(), delay=ecb.REQUEST_DELAY)
+          calendar = ecb.Calendar(pages)
+          years = calendar.years()
+          since = int(os.environ.get("SINCE") or years[-1] - 1)
+          decisions = remarks = 0
+          for year in years:
+              if year < since:
+                  continue
+              listed = calendar.year(year)
+              if not listed:
+                  remarks += 1
+                  print(f"{year}        no decisions in the list of this year")
+              for meeting in listed:
+                  decisions += 1
+                  try:
+                      html = pages.get(meeting.url)
+                      statement = ecb.parse_statement(html)
+                  except (FetchError, ValueError) as error:
+                      remarks += 1
+                      print(f"{meeting.date}  {meeting.url}  {error}", flush=True)
+                      continue
+                  notes = []
+                  if statement.date != meeting.date:
+                      notes.append(f"page is dated {statement.date}")
+                  if statement.title.lower() != "monetary policy decisions":
+                      notes.append(f"title is {statement.title!r}")
+                  # Headings are short; a long paragraph should end like a sentence.
+                  loose = [
+                      text
+                      for text in statement.paragraphs
+                      if len(text) > 100 and not text.endswith((".", ":", ";", "?", '"', "”", ")"))
+                  ]
+                  if loose:
+                      notes.append(f"not a sentence: {loose[0][-60:]!r}")
+                  body = re.search(r"<main\b.*?</main>", html, flags=re.DOTALL)
+                  if body is None or "<table" in body.group(0):
+                      notes.append("a table in the press release")
+                  remarks += bool(notes)
+                  print(
+                      f"{meeting.date}  {len(statement.paragraphs):2d} paragraphs  "
+                      f"{len(split_sentences(statement.text)):2d} sentences  "
+                      f"{statement.paragraphs[0][:48]!r} ... {statement.paragraphs[-1][-48:]!r}  "
+                      + "; ".join(notes),
+                      flush=True,
+                  )
+          print(f"{decisions} decisions since {since}, {remarks} with remarks")
+          sys.exit(1 if remarks or not decisions else 0)
+          EOF
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: pages-ecb
           path: ~/.cache/cbdiff
           retention-days: 7
