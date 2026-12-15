@@ -161,7 +161,7 @@ def test_decision_linked_on_another_site_is_left_out():
 
 
 def test_empty_list_gives_no_decisions():
-    # The lists before 1999 exist and are empty.
+    # What the list of 1998 holds: a line break.
     assert parse_year("\r\n") == []
 
 

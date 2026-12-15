@@ -16,6 +16,9 @@ INDEX_URL = "https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html"
 # The ECB has set monetary policy since January 1999. The index also names
 # lists for 1990 to 1998; they are not read.
 FIRST_YEAR = 1999
+# The robots.txt of www.ecb.europa.eu asks for five seconds between two
+# requests ("Crawl-delay: 5").
+REQUEST_DELAY = 5.0
 # The index gains a list once a year, and the list of the running year gains
 # an entry on every meeting day.
 _LIST_MAX_AGE = 3600.0

@@ -1,7 +1,8 @@
 """Command-line interface.
 
-``cbdiff BEFORE AFTER`` compares two local text files. ``cbdiff fomc``
-compares statements downloaded from the Federal Reserve.
+``cbdiff BEFORE AFTER`` compares two local text files. ``cbdiff fomc`` and
+``cbdiff ecb`` compare statements downloaded from the Federal Reserve and
+from the European Central Bank.
 """
 
 from __future__ import annotations
@@ -12,18 +13,76 @@ import json
 import os
 import re
 import sys
-from dataclasses import asdict
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Protocol
 
-from . import __version__, fomc
+from . import __version__, ecb, fomc
 from .diff import Change, diff_statements
 from .fetch import FetchError, Fetcher, default_cache_dir
+from .statement import Meeting, Statement
 
 _KINDS = ("unchanged", "modified", "added", "removed")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-# The calendar gains a link on every meeting day; a statement page, once
-# published, is kept for good.
-_CALENDAR_MAX_AGE = 3600.0
+
+
+class _Calendar(Protocol):
+    """What a source lists, one year at a time."""
+
+    def years(self) -> list[int]: ...
+
+    def year(self, year: int) -> list[Meeting]: ...
+
+
+@dataclass(frozen=True)
+class _Source:
+    """What differs between the commands that download statements."""
+
+    command: str
+    site: str
+    title: str  # heads the comparison
+    one: str  # a single statement, in messages
+    many: str
+    listed: str  # where the statements are listed, in messages
+    address: str  # the page named when nothing is listed
+    delay: float  # seconds between two downloads
+    list_years: int | None  # years shown by --list, counted from the latest; None for all
+    all_listed: str  # the command that lists everything
+    calendar: Callable[[Fetcher], _Calendar]
+    parse: Callable[[str], Statement]
+
+
+_SOURCES = {
+    "fomc": _Source(
+        command="fomc",
+        site="federalreserve.gov",
+        title="FOMC statements",
+        one="FOMC statement",
+        many="statements",
+        listed="on the Federal Reserve's calendar page",
+        address=fomc.CALENDAR_URL,
+        delay=1.0,
+        list_years=None,
+        all_listed="cbdiff fomc --list",
+        calendar=fomc.Calendar,
+        parse=fomc.parse_statement,
+    ),
+    "ecb": _Source(
+        command="ecb",
+        site="ecb.europa.eu",
+        title="ECB monetary policy decisions",
+        one="ECB monetary policy decision",
+        many="decisions",
+        listed="in the ECB's yearly lists",
+        address=ecb.INDEX_URL,
+        delay=ecb.REQUEST_DELAY,
+        list_years=2,
+        all_listed=f"cbdiff ecb --list --since {ecb.FIRST_YEAR}",
+        calendar=ecb.Calendar,
+        parse=ecb.parse_statement,
+    ),
+}
 
 
 def render(changes: list[Change]) -> str:
@@ -47,8 +106,8 @@ def render(changes: list[Change]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else list(argv)
-    if arguments[:1] == ["fomc"]:
-        return _fomc(arguments[1:])
+    if arguments and arguments[0] in _SOURCES:
+        return _statements(_SOURCES[arguments[0]], arguments[1:])
     return _files(arguments)
 
 
@@ -56,7 +115,10 @@ def _files(arguments: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="cbdiff",
         description="Sentence-level diff between two central-bank policy statements.",
-        epilog="To compare statements straight from the Federal Reserve, see `cbdiff fomc --help`.",
+        epilog=(
+            "To compare statements straight from the Federal Reserve or the ECB, "
+            "see `cbdiff fomc --help` and `cbdiff ecb --help`."
+        ),
     )
     parser.add_argument("before", type=Path, help="earlier statement (plain-text file)")
     parser.add_argument("after", type=Path, help="later statement (plain-text file)")
@@ -78,12 +140,13 @@ def _files(arguments: list[str]) -> int:
     return 0
 
 
-def _fomc(arguments: list[str]) -> int:
+def _statements(source: _Source, arguments: list[str]) -> int:
+    scope = "" if source.list_years is None else f": the latest {source.list_years} years, or from --since on"
     parser = argparse.ArgumentParser(
-        prog="cbdiff fomc",
+        prog=f"cbdiff {source.command}",
         description=(
-            "Sentence-level diff between FOMC statements published on federalreserve.gov. "
-            "Without a date, the latest statement is compared with the one before it."
+            f"Sentence-level diff between {source.title} published on {source.site}. "
+            f"Without a date, the latest {source.one} is compared with the one before it."
         ),
     )
     parser.add_argument(
@@ -92,11 +155,12 @@ def _fomc(arguments: list[str]) -> int:
         type=_date,
         metavar="DATE",
         help=(
-            "release day of a statement, as YYYY-MM-DD. One date compares that statement "
-            "with the one before it; two dates compare those two statements"
+            f"release day of an {source.one}, as YYYY-MM-DD. One date compares it "
+            "with the one before it; two dates compare those two"
         ),
     )
-    parser.add_argument("--list", action="store_true", help="list the statements on the Federal Reserve's calendar page")
+    parser.add_argument("--list", action="store_true", help=f"list the {source.many} {source.listed}{scope}")
+    parser.add_argument("--since", type=int, metavar="YEAR", help="with --list: the year the list starts with")
     _add_diff_options(parser)
     parser.add_argument(
         "--cache-dir",
@@ -111,21 +175,28 @@ def _fomc(arguments: list[str]) -> int:
         parser.error("at most two dates")
     if args.list and args.dates:
         parser.error("--list takes no dates")
+    if args.since is not None and not args.list:
+        parser.error("--since goes with --list")
 
-    pages = Fetcher(args.cache_dir or default_cache_dir(), offline=args.offline, refresh=args.refresh)
+    pages = Fetcher(
+        args.cache_dir or default_cache_dir(),
+        offline=args.offline,
+        refresh=args.refresh,
+        delay=source.delay,
+        report=_announce if sys.stderr.isatty() else None,
+    )
     try:
-        meetings = fomc.parse_calendar(pages.get(fomc.CALENDAR_URL, max_age=_CALENDAR_MAX_AGE))
-        if not meetings:
-            raise ValueError(f"no statements found on {fomc.CALENDAR_URL}")
+        calendar = source.calendar(pages)
         if args.list:
+            meetings = _listed(source, calendar, args.since)
             if args.json:
                 _emit(_to_json([_describe(meeting) for meeting in meetings]))
             else:
                 _emit("\n".join(f"{meeting.date}  {meeting.url}" for meeting in meetings))
             return 0
-        before, after = _select(meetings, args.dates)
+        before, after = _select(source, calendar, args.dates)
         changes = diff_statements(
-            _statement(pages, before).text, _statement(pages, after).text, threshold=args.threshold
+            _text(source, pages, before), _text(source, pages, after), threshold=args.threshold
         )
     except (FetchError, ValueError) as error:
         parser.exit(2, f"cbdiff: {error}\n")
@@ -139,7 +210,7 @@ def _fomc(arguments: list[str]) -> int:
         _emit(_to_json(result))
     else:
         header = [
-            f"FOMC statements: {before.date} -> {after.date}",
+            f"{source.title}: {before.date} -> {after.date}",
             f"before: {before.url}",
             f"after:  {after.url}",
             "",
@@ -167,40 +238,104 @@ def _date(text: str) -> dt.date:
         raise argparse.ArgumentTypeError(f"not a date: {text!r} (use YYYY-MM-DD)") from None
 
 
-def _select(meetings: list[fomc.Meeting], dates: list[dt.date]) -> tuple[fomc.Meeting, fomc.Meeting]:
+def _listed(source: _Source, calendar: _Calendar, since: int | None) -> list[Meeting]:
+    """What ``--list`` shows: the statements from ``since`` on, oldest first."""
+    years = calendar.years()
+    if not years:
+        raise _nothing_found(source)
+    if since is None:
+        since = years[0] if source.list_years is None else years[-1] - source.list_years + 1
+    if since > years[-1]:
+        raise ValueError(f"nothing to list from {since} on: the latest year {source.listed} is {years[-1]}")
+    return [meeting for year in years if year >= since for meeting in calendar.year(year)]
+
+
+def _select(source: _Source, calendar: _Calendar, dates: list[dt.date]) -> tuple[Meeting, Meeting]:
     """The two statements to compare, earlier one first."""
-    by_date = {meeting.date: meeting for meeting in meetings}
-    for date in dates:
-        if date not in by_date:
-            closest = min(by_date, key=lambda known: abs((known - date).days))
-            raise ValueError(
-                f"no FOMC statement dated {date} (closest: {closest}); `cbdiff fomc --list` shows them all"
-            )
     if len(dates) == 2:
         if dates[0] == dates[1]:
             raise ValueError("two different dates are needed")
         earlier, later = sorted(dates)
-        return by_date[earlier], by_date[later]
+        return _on(source, calendar, earlier), _on(source, calendar, later)
 
-    index = meetings.index(by_date[dates[0]]) if dates else len(meetings) - 1
-    if index == 0:
+    if dates:
+        pair = _latest(calendar, 2, until=dates[0])
+        if not pair or pair[-1].date != dates[0]:
+            raise _no_statement(source, calendar, dates[0])
+    else:
+        pair = _latest(calendar, 2)
+        if not pair:
+            raise _nothing_found(source)
+    if len(pair) < 2:
         raise ValueError(
-            f"{meetings[0].date} is the earliest statement on the Federal Reserve's calendar page; "
+            f"{pair[0].date} is the earliest {source.one} {source.listed}; "
             "there is nothing before it to compare with"
         )
-    return meetings[index - 1], meetings[index]
+    return pair[0], pair[1]
 
 
-def _statement(pages: Fetcher, meeting: fomc.Meeting) -> fomc.Statement:
+def _latest(calendar: _Calendar, count: int, *, until: dt.date | None = None) -> list[Meeting]:
+    """The ``count`` latest statements, oldest first; with ``until``, those released by that day.
+
+    Years are read from the latest backwards and only as far as needed.
+    """
+    found: list[Meeting] = []
+    for year in reversed(calendar.years()):
+        if until is not None and year > until.year:
+            continue
+        found = [meeting for meeting in calendar.year(year) if until is None or meeting.date <= until] + found
+        if len(found) >= count:
+            break
+    return found[-count:]
+
+
+def _first_after(calendar: _Calendar, date: dt.date) -> Meeting | None:
+    for year in calendar.years():
+        if year < date.year:
+            continue
+        for meeting in calendar.year(year):
+            if meeting.date > date:
+                return meeting
+    return None
+
+
+def _on(source: _Source, calendar: _Calendar, date: dt.date) -> Meeting:
+    for meeting in calendar.year(date.year):
+        if meeting.date == date:
+            return meeting
+    raise _no_statement(source, calendar, date)
+
+
+def _no_statement(source: _Source, calendar: _Calendar, date: dt.date) -> ValueError:
+    after = _first_after(calendar, date)
+    neighbours = _latest(calendar, 1, until=date) + ([after] if after is not None else [])
+    if not neighbours:
+        return _nothing_found(source)
+    closest = min(neighbours, key=lambda meeting: abs((meeting.date - date).days))
+    return ValueError(
+        f"no {source.one} dated {date} (closest: {closest.date}); `{source.all_listed}` shows them all"
+    )
+
+
+def _nothing_found(source: _Source) -> ValueError:
+    return ValueError(f"no {source.many} found on {source.address}")
+
+
+def _text(source: _Source, pages: Fetcher, meeting: Meeting) -> str:
     html = pages.get(meeting.url)
     try:
-        return fomc.parse_statement(html)
+        return source.parse(html).text
     except ValueError as error:
         raise ValueError(f"{meeting.url}: {error} (--refresh downloads the page again)") from None
 
 
-def _describe(meeting: fomc.Meeting) -> dict[str, str]:
+def _describe(meeting: Meeting) -> dict[str, str]:
     return {"date": meeting.date.isoformat(), "url": meeting.url}
+
+
+def _announce(url: str) -> None:
+    sys.stderr.write(f"cbdiff: downloading {url}\n")
+    sys.stderr.flush()
 
 
 def _to_json(value: object) -> str:

@@ -63,6 +63,22 @@ def test_list_prints_every_statement_date_with_its_address(capsys):
     assert out[-1] == f"2026-12-09  {RELEASES}/monetary20261209a.htm"
 
 
+def test_since_chooses_the_year_the_list_starts_with(capsys):
+    out = run(capsys, "--list", "--since", "2026", *RECORDED)
+    assert len(out) == 8
+    assert out[0] == f"2026-01-28  {RELEASES}/monetary20260128a.htm"
+
+
+def test_list_starting_after_the_latest_year_is_an_error(capsys):
+    error = fails(capsys, "--list", "--since", "2031", *RECORDED)
+    assert "2031" in error
+    assert "2026" in error
+
+
+def test_since_is_only_for_lists(capsys):
+    assert "--since goes with --list" in fails(capsys, "--since", "2025", *RECORDED)
+
+
 def test_json_output_names_both_statements(capsys):
     assert main(["fomc", "--json", *RECORDED]) == 0
     result = json.loads(capsys.readouterr().out)
