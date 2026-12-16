@@ -35,6 +35,7 @@ jobs:
           cbdiff examples/before.txt examples/after.txt --threshold 0.75 > /dev/null
           cbdiff examples/before.txt examples/after.txt --color always
           cbdiff fomc --offline --cache-dir tests/fixtures
+          cbdiff ecb --offline --cache-dir tests/fixtures
           cbdiff --version
       - name: Command shown in tests/fixtures/README.md
         run: cbdiff fomc 2026-12-09 --offline --cache-dir tests/fixtures
