@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from cbdiff import diff_statements
-from cbdiff.ecb import INDEX_URL, Calendar, parse_index, parse_statement, parse_year
+from cbdiff.ecb import INDEX_URL, Calendar, parse_index, parse_statement, parse_year, unread_blocks
 from cbdiff.fetch import Fetcher
 from cbdiff.statement import Meeting
 
@@ -394,6 +394,57 @@ def test_numbered_decisions_beside_the_section_are_text():
         "The interest rates will remain unchanged at 2.5%, 3.5% and 1.5%, respectively.",
         "The intention is to allot an unchanged amount of EUR 15 billion per operation.",
     )
+
+
+# --- blocks that are not read -------------------------------------------------
+
+
+def test_every_block_of_the_recorded_decisions_is_text_or_part_of_the_page():
+    for name in (JULY, SEPTEMBER, OCTOBER):
+        assert unread_blocks(page(f"press/pr/date/2026/html/{name}.en.html")) == []
+
+
+def test_layouts_of_1999_and_2012_have_no_unread_block():
+    september_2012 = (
+        f'<main>{HEAD_SEPTEMBER_2012}<div class="section">'
+        f"<h2>6 September 2012 - Monetary policy decisions</h2>{BODY}</div>"
+        '<div class="address-box -top-arrow"><p>Reproduction is permitted.</p></div></main>'
+    )
+    assert unread_blocks(APRIL_1999) == []
+    assert unread_blocks(september_2012) == []
+
+
+def test_block_that_is_neither_text_nor_part_of_the_page_is_named():
+    html = (
+        f'<main>{HEAD_2022}<div class="section"><p class="ecb-publicationDate">29 October 2026</p>{BODY}</div>'
+        '<div class="footnotes extra"><div><p>Rates in percentages per annum.</p></div></div>'
+        '<div><p>No class at all.</p></div>'
+        '<div class="address-box -top-arrow"><div class="content-box"><p>Reproduction is permitted.</p></div></div></main>'
+    )
+    assert unread_blocks(html) == ["div.footnotes.extra", "div"]
+    assert parse_statement(html).paragraphs == EXPECTED_BODY
+
+
+def test_text_directly_under_the_page_heading_is_named():
+    html = (
+        f'<main>{HEAD_2022}<div class="section"><p class="ecb-publicationDate">29 October 2026</p>{BODY}</div>'
+        "<p>A sentence outside every block.</p><ul><li>An item outside every block.</li></ul></main>"
+    )
+    assert unread_blocks(html) == ["p", "li"]
+
+
+def test_blocks_nested_in_the_text_or_in_the_page_furniture_are_not_named():
+    html = (
+        f'<main>{HEAD_2022}<div class="section"><p class="ecb-publicationDate">29 October 2026</p>'
+        f'<div class="box"><div class="inner">{BODY}</div></div></div>'
+        '<div class="related-topics"><div class="taxonomy-tags"><ul><li>Monetary policy</li></ul></div></div></main>'
+    )
+    assert unread_blocks(html) == []
+    assert parse_statement(html).paragraphs == EXPECTED_BODY
+
+
+def test_page_without_a_release_has_nothing_to_name():
+    assert unread_blocks("<html><body><h1>Page not found</h1><p>Unavailable.</p></body></html>") == []
 
 
 @pytest.mark.parametrize(

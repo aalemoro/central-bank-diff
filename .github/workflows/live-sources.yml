@@ -143,9 +143,16 @@ jobs:
                   ]
                   if loose:
                       notes.append(f"not a sentence: {loose[0][-60:]!r}")
+                  if statement.paragraphs[-1].endswith(":"):
+                      notes.append("the text ends with a colon")
                   body = re.search(r"<main\b.*?</main>", html, flags=re.DOTALL)
                   if body is None or "<table" in body.group(0):
                       notes.append("a table in the press release")
+                  # Blocks that are neither text of the release nor a known part
+                  # of the page: their text would be left out without a word.
+                  unread = ecb.unread_blocks(html)
+                  if unread:
+                      notes.append("not read: " + ", ".join(unread))
                   remarks += bool(notes)
                   print(
                       f"{meeting.date}  {len(statement.paragraphs):2d} paragraphs  "

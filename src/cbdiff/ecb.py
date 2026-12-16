@@ -44,6 +44,9 @@ _BLOCKS = frozenset(
 # <main>: "section" everywhere, and on 22 April and 21 October 1999 also
 # "orderedlist", which holds the numbered decisions after the opening sentence.
 _BODY_CLASSES = frozenset({"section", "orderedlist"})
+# Blocks the site puts around the text: heading, category, date, embargo line,
+# related topics and the contact box.
+_TEMPLATE_CLASSES = _DATE_CLASSES | {"title", "ecb-pressCategory", "embargo", "related-topics", "address-box"}
 _HEADINGS = frozenset({"h2", "h3", "h4", "h5", "h6"})
 # Elements of the body whose text is kept, each as a paragraph of its own.
 _TEXT_BLOCKS = _HEADINGS | {"p", "li"}
@@ -164,6 +167,21 @@ def parse_statement(html: str) -> Statement:
     return Statement(date, title, tuple(text for _, text in blocks))
 
 
+def unread_blocks(html: str) -> list[str]:
+    """Blocks of a press release that ``parse_statement`` neither reads nor knows.
+
+    Each is named by its element and classes, as in ``div.footnotes``. The
+    list is empty when everything directly under ``<main>`` is either text of
+    the release or one of the blocks the site puts around it. The live check
+    reports anything else, so that text in a block of an unfamiliar kind is
+    not left out without a word.
+    """
+    parser = _ReleaseParser()
+    parser.feed(html)
+    parser.close()
+    return parser.unread
+
+
 def _parse_date(text: str) -> dt.date | None:
     """Read "29 October 2026" without depending on the locale."""
     match = _DATE.fullmatch(text)
@@ -239,7 +257,8 @@ class _ReleaseParser(HTMLParser):
 
     The body is what sits in the ``<div>`` blocks of ``_BODY_CLASSES`` inside
     ``<main>``. Title and date are read wherever they are in ``<main>``,
-    because the date moved between layouts.
+    because the date moved between layouts. Blocks outside the body that are
+    not among ``_TEMPLATE_CLASSES`` are noted in ``unread``.
     """
 
     def __init__(self) -> None:
@@ -248,8 +267,10 @@ class _ReleaseParser(HTMLParser):
         self.title = ""
         self.paragraphs: list[str] = []
         self.tags: list[str] = []  # the element each paragraph was read from
+        self.unread: list[str] = []
         self._in_main = False
         self._depth = 0  # <div> nesting inside the body; 0 means outside
+        self._outside = 0  # <div> nesting outside the body
         self._field: str | None = None  # "date", "title", "paragraph" or None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -264,6 +285,10 @@ class _ReleaseParser(HTMLParser):
                 self._depth += 1
             elif _BODY_CLASSES.intersection(classes):
                 self._depth = 1
+            else:
+                if not self._outside and not _TEMPLATE_CLASSES.intersection(classes):
+                    self.unread.append(".".join(["div", *classes]))
+                self._outside += 1
         if tag in _BLOCKS:
             self._field = None
         if tag == "br":
@@ -272,10 +297,13 @@ class _ReleaseParser(HTMLParser):
             self._field = "date"
         elif tag == "h1" and not self.title:
             self._field = "title"
-        elif self._depth and tag in _TEXT_BLOCKS:
-            self._field = "paragraph"
-            self.paragraphs.append("")
-            self.tags.append(tag)
+        elif tag in _TEXT_BLOCKS:
+            if self._depth:
+                self._field = "paragraph"
+                self.paragraphs.append("")
+                self.tags.append(tag)
+            elif not self._outside:
+                self.unread.append(tag)
 
     def handle_endtag(self, tag: str) -> None:
         if not self._in_main:
@@ -284,8 +312,11 @@ class _ReleaseParser(HTMLParser):
             self._field = None
         if tag == "main":
             self._in_main = False
-        elif tag == "div" and self._depth:
-            self._depth -= 1
+        elif tag == "div":
+            if self._depth:
+                self._depth -= 1
+            elif self._outside:
+                self._outside -= 1
 
     def handle_data(self, data: str) -> None:
         if self._field == "date":
