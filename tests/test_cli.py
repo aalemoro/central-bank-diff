@@ -1,3 +1,5 @@
+import errno
+import io
 import json
 import subprocess
 import sys
@@ -5,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from cbdiff import cli
 from cbdiff.cli import main
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
@@ -69,8 +72,34 @@ def test_reader_closing_the_pipe_early_is_not_an_error():
     process.stdout.close()
     stderr = process.stderr.read().decode()
     process.stderr.close()
-    assert process.wait(timeout=30) == 0
+    assert process.wait(timeout=30) == 0, stderr
     assert "Traceback" not in stderr
+
+
+@pytest.mark.parametrize(
+    ("error", "platform", "gone"),
+    [
+        (BrokenPipeError(errno.EPIPE, "Broken pipe"), "linux", True),
+        (BrokenPipeError(errno.EPIPE, "Broken pipe"), "win32", True),
+        # Windows reports a write to a closed pipe as an invalid argument.
+        (OSError(errno.EINVAL, "Invalid argument"), "win32", True),
+        (OSError(errno.EINVAL, "Invalid argument"), "linux", False),
+        (OSError(errno.ENOSPC, "No space left on device"), "win32", False),
+    ],
+    ids=["broken pipe", "broken pipe on Windows", "invalid argument on Windows", "invalid argument elsewhere", "disk full"],
+)
+def test_which_write_errors_mean_that_the_reader_went_away(error, platform, gone):
+    assert cli._reader_gone(error, platform) is gone
+
+
+def test_write_error_that_is_not_a_closed_pipe_is_raised(monkeypatch):
+    class FullDisk(io.StringIO):
+        def flush(self):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(sys, "stdout", FullDisk())
+    with pytest.raises(OSError, match="No space left"):
+        cli._emit("text")
 
 
 def test_invalid_threshold_exits_with_an_error(capsys):

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import errno
 import json
 import os
 import re
@@ -387,10 +388,21 @@ def _emit(output: str) -> None:
     try:
         sys.stdout.write(output + "\n")
         sys.stdout.flush()
-    except BrokenPipeError:
-        # The reader went away, as in `cbdiff ... | head`. Point stdout at
-        # /dev/null so the interpreter's exit-time flush stays quiet.
+    except OSError as error:
+        if not _reader_gone(error):
+            raise
+        # As in `cbdiff ... | head`. Point stdout at the null device so the
+        # interpreter's exit-time flush stays quiet.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
+def _reader_gone(error: OSError, platform: str = sys.platform) -> bool:
+    """Whether a failed write means that whoever read the output closed the pipe.
+
+    Elsewhere that is a ``BrokenPipeError``; Windows reports it as an invalid
+    argument.
+    """
+    return isinstance(error, BrokenPipeError) or (platform == "win32" and error.errno == errno.EINVAL)
 
 
 if __name__ == "__main__":
