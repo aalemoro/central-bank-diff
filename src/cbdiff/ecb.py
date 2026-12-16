@@ -40,6 +40,10 @@ _DATE_CLASSES = frozenset({"ecb-publicationDate", "ecb-pressContentPubDate"})
 _BLOCKS = frozenset(
     {"p", "div", "article", "ul", "ol", "li", "dl", "dt", "dd", "table", "h1", "h2", "h3", "h4", "h5", "h6"}
 )
+# The text of a release sits in blocks of these classes, directly under
+# <main>: "section" everywhere, and on 22 April and 21 October 1999 also
+# "orderedlist", which holds the numbered decisions after the opening sentence.
+_BODY_CLASSES = frozenset({"section", "orderedlist"})
 _HEADINGS = frozenset({"h2", "h3", "h4", "h5", "h6"})
 # Elements of the body whose text is kept, each as a paragraph of its own.
 _TEXT_BLOCKS = _HEADINGS | {"p", "li"}
@@ -233,9 +237,9 @@ class _ListParser(HTMLParser):
 class _ReleaseParser(HTMLParser):
     """Collects date, title and body paragraphs from the ``<main>`` block.
 
-    The body is what sits in ``<div class="section">`` inside ``<main>``. Title
-    and date are read wherever they are in ``<main>``, because the date moved
-    between layouts.
+    The body is what sits in the ``<div>`` blocks of ``_BODY_CLASSES`` inside
+    ``<main>``. Title and date are read wherever they are in ``<main>``,
+    because the date moved between layouts.
     """
 
     def __init__(self) -> None:
@@ -258,7 +262,7 @@ class _ReleaseParser(HTMLParser):
         if tag == "div":
             if self._depth:
                 self._depth += 1
-            elif "section" in classes:
+            elif _BODY_CLASSES.intersection(classes):
                 self._depth = 1
         if tag in _BLOCKS:
             self._field = None

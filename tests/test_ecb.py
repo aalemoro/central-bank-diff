@@ -372,6 +372,30 @@ def test_page_without_a_date_element_needs_a_dated_heading_and_text(section):
         parse_statement(f'<main>{HEAD_SEPTEMBER_2012}<div class="section">{section}</div></main>')
 
 
+# On 22 April and 21 October 1999 the numbered decisions follow the opening
+# sentence in a block of their own, beside the section and not inside it.
+APRIL_1999 = (
+    '<main><div class="ecb-pressCategory">PRESS RELEASE</div>'
+    '<div class="title"><h1 class="ecb-pressContentTitle">Monetary policy decisions</h1></div>'
+    '<div class="ecb-pressContentPubDate">22 April 1999</div>'
+    '<div class="section"><p>At today\'s meeting, the Governing Council of the ECB took the following decisions: </p></div>'
+    '<div class="orderedlist"><ol style="list-style-type:decimal;">'
+    "<li> The interest rates will remain unchanged at 2.5%, 3.5% and 1.5%, respectively. </li>"
+    "<li> The intention is to allot an unchanged amount of EUR 15 billion per operation. </li></ol></div>"
+    '<div class="address-box -top-arrow"><ul><li>Sonnemannstrasse 20</li></ul><p>Reproduction is permitted.</p></div></main>'
+)
+
+
+def test_numbered_decisions_beside_the_section_are_text():
+    statement = parse_statement(APRIL_1999)
+    assert statement.date == dt.date(1999, 4, 22)
+    assert statement.paragraphs == (
+        "At today's meeting, the Governing Council of the ECB took the following decisions:",
+        "The interest rates will remain unchanged at 2.5%, 3.5% and 1.5%, respectively.",
+        "The intention is to allot an unchanged amount of EUR 15 billion per operation.",
+    )
+
+
 @pytest.mark.parametrize(
     "html",
     [
