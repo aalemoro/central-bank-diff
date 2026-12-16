@@ -414,6 +414,21 @@ def test_layouts_of_1999_and_2012_have_no_unread_block():
     assert unread_blocks(september_2012) == []
 
 
+def test_see_also_box_of_2015_and_2016_is_part_of_the_page():
+    # After the contact box: links to calendars, related press releases and pictures.
+    html = (
+        '<main><div class="ecb-pressCategory">PRESS RELEASE</div>'
+        '<div class="title"><h1 class="ecb-pressContentTitle">Monetary policy decisions</h1></div>'
+        f'<div class="ecb-pressContentPubDate">10 March 2016</div><div class="section">{BODY}</div>'
+        '<div class="address-box -top-arrow"><p>Reproduction is permitted.</p></div>'
+        '<div class="see-also-boxes -align-center -two-columns"><div class="see-also-box">'
+        '<h3>SEE ALSO</h3><p>Find out more about related content</p><ul><li><a href="/x">Calendars</a></li></ul>'
+        "</div></div></main>"
+    )
+    assert unread_blocks(html) == []
+    assert parse_statement(html).paragraphs == EXPECTED_BODY
+
+
 def test_block_that_is_neither_text_nor_part_of_the_page_is_named():
     html = (
         f'<main>{HEAD_2022}<div class="section"><p class="ecb-publicationDate">29 October 2026</p>{BODY}</div>'

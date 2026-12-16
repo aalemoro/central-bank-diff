@@ -45,8 +45,16 @@ _BLOCKS = frozenset(
 # "orderedlist", which holds the numbered decisions after the opening sentence.
 _BODY_CLASSES = frozenset({"section", "orderedlist"})
 # Blocks the site puts around the text: heading, category, date, embargo line,
-# related topics and the contact box.
-_TEMPLATE_CLASSES = _DATE_CLASSES | {"title", "ecb-pressCategory", "embargo", "related-topics", "address-box"}
+# related topics, the contact box and, in 2015 and 2016, a "see also" box of
+# links.
+_TEMPLATE_CLASSES = _DATE_CLASSES | {
+    "title",
+    "ecb-pressCategory",
+    "embargo",
+    "related-topics",
+    "address-box",
+    "see-also-boxes",
+}
 _HEADINGS = frozenset({"h2", "h3", "h4", "h5", "h6"})
 # Elements of the body whose text is kept, each as a paragraph of its own.
 _TEXT_BLOCKS = _HEADINGS | {"p", "li"}
