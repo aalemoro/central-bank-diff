@@ -30,6 +30,19 @@ def test_quick_start_output_matches_the_recorded_pages(capsys):
     assert shown_after("cbdiff fomc") == printed_by("fomc", "--offline", "--cache-dir", recorded, capsys=capsys)
 
 
+def test_ecb_excerpt_is_how_the_output_on_the_recorded_pages_starts_and_ends(capsys):
+    recorded = str(ROOT / "tests" / "fixtures")
+    printed = printed_by("ecb", "--offline", "--cache-dir", recorded, capsys=capsys).split("\n")
+    shown = shown_after("cbdiff ecb").split("\n")
+    cut = shown.index("...")
+    start, end = shown[:cut], shown[cut + 1 :]
+    assert start and end
+    assert printed[: len(start)] == start
+    assert printed[-len(end) :] == end
+    left_out = len(printed) - len(start) - len(end)
+    assert f"`...` stands for the {left_out} lines left out here" in README
+
+
 def test_file_example_output_is_current(capsys):
     before, after = str(ROOT / "examples" / "before.txt"), str(ROOT / "examples" / "after.txt")
     assert shown_after("cbdiff examples/before.txt examples/after.txt") == printed_by(before, after, capsys=capsys)
