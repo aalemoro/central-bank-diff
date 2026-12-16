@@ -326,6 +326,52 @@ def test_layout_of_2020_has_the_date_beside_the_category():
     assert statement.paragraphs == EXPECTED_BODY
 
 
+# The decision of 6 September 2012 is the only one of the 320 published since
+# 1999 whose page has no date element: the page is headed "PRESS RELEASE", and
+# date and title share a heading at the top of the text.
+HEAD_SEPTEMBER_2012 = (
+    '<div class="title"><h1 class="press0">PRESS RELEASE</h1></div>'
+    '<div class="embargo">Transmission embargo until <br>3 p.m. CET on Monday, 20 August 2012</div>'
+)
+
+
+def test_layout_of_6_september_2012_has_date_and_title_in_a_heading_of_the_text():
+    html = (
+        f'<main>{HEAD_SEPTEMBER_2012}<div class="section">'
+        f"<h2>6 September 2012 - Monetary policy decisions</h2>{BODY}</div>"
+        '<div class="address-box -top-arrow"><p>Reproduction is permitted.</p></div></main>'
+    )
+    statement = parse_statement(html)
+    assert (statement.date, statement.title) == (dt.date(2012, 9, 6), "Monetary policy decisions")
+    assert statement.paragraphs == EXPECTED_BODY
+
+
+def test_heading_with_a_date_is_text_when_the_page_has_a_date_of_its_own():
+    html = (
+        '<main><div class="title"><h1 class="ecb-pressContentTitle">Monetary policy decisions</h1></div>'
+        '<div class="ecb-pressContentPubDate">4 March 1999</div>'
+        f'<div class="section"><h2>25 March 1999 - Next meeting</h2>{BODY}</div></main>'
+    )
+    statement = parse_statement(html)
+    assert (statement.date, statement.title) == (dt.date(1999, 3, 4), "Monetary policy decisions")
+    assert statement.paragraphs == ("25 March 1999 - Next meeting",) + EXPECTED_BODY
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "<h2>6 September 2012 - Monetary policy decisions</h2>",
+        f"<h2>Monetary policy decisions</h2>{BODY}",
+        f"<h2>31 September 2012 - Monetary policy decisions</h2>{BODY}",
+        f"<p>6 September 2012 - Monetary policy decisions</p>{BODY}",
+    ],
+    ids=["heading and nothing else", "heading without a date", "impossible date", "not a heading"],
+)
+def test_page_without_a_date_element_needs_a_dated_heading_and_text(section):
+    with pytest.raises(ValueError):
+        parse_statement(f'<main>{HEAD_SEPTEMBER_2012}<div class="section">{section}</div></main>')
+
+
 @pytest.mark.parametrize(
     "html",
     [

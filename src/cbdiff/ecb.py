@@ -40,8 +40,13 @@ _DATE_CLASSES = frozenset({"ecb-publicationDate", "ecb-pressContentPubDate"})
 _BLOCKS = frozenset(
     {"p", "div", "article", "ul", "ol", "li", "dl", "dt", "dd", "table", "h1", "h2", "h3", "h4", "h5", "h6"}
 )
+_HEADINGS = frozenset({"h2", "h3", "h4", "h5", "h6"})
 # Elements of the body whose text is kept, each as a paragraph of its own.
-_TEXT_BLOCKS = frozenset({"p", "li", "h2", "h3", "h4", "h5", "h6"})
+_TEXT_BLOCKS = _HEADINGS | {"p", "li"}
+# The release of 6 September 2012 has no date element. Its page is headed
+# "PRESS RELEASE" and its text opens with a heading that carries both date
+# and title: "6 September 2012 - Monetary policy decisions".
+_DATED_HEADING = re.compile(r"(\d{1,2} [A-Za-z]+ \d{4}) - (\S.*)")
 
 
 class Calendar:
@@ -133,16 +138,26 @@ def parse_statement(html: str) -> Statement:
     parts of recent releases are dropped, and so is whatever the site puts
     around the release: navigation, related topics, the contact box. Raises
     ``ValueError`` when the page does not look like a press release.
+
+    Date and title come from the elements the site marks as such. On a page
+    without a date element they are read from the heading that opens the
+    text, when it has the form "6 September 2012 - Monetary policy decisions";
+    that heading is then not part of the text.
     """
     parser = _ReleaseParser()
     parser.feed(html)
     parser.close()
 
-    paragraphs = tuple(text for text in map(clean, parser.paragraphs) if text.strip("* "))
+    blocks = [(tag, text) for tag, text in zip(parser.tags, map(clean, parser.paragraphs)) if text.strip("* ")]
     date = _parse_date(clean(parser.date))
-    if date is None or not paragraphs:
+    title = clean(parser.title)
+    if not clean(parser.date) and blocks and blocks[0][0] in _HEADINGS:
+        heading = _DATED_HEADING.fullmatch(blocks[0][1])
+        if heading is not None:
+            date, title, blocks = _parse_date(heading.group(1)), heading.group(2), blocks[1:]
+    if date is None or not blocks:
         raise ValueError("this page does not look like an ECB press release")
-    return Statement(date, clean(parser.title), paragraphs)
+    return Statement(date, title, tuple(text for _, text in blocks))
 
 
 def _parse_date(text: str) -> dt.date | None:
@@ -228,6 +243,7 @@ class _ReleaseParser(HTMLParser):
         self.date = ""
         self.title = ""
         self.paragraphs: list[str] = []
+        self.tags: list[str] = []  # the element each paragraph was read from
         self._in_main = False
         self._depth = 0  # <div> nesting inside the body; 0 means outside
         self._field: str | None = None  # "date", "title", "paragraph" or None
@@ -255,6 +271,7 @@ class _ReleaseParser(HTMLParser):
         elif self._depth and tag in _TEXT_BLOCKS:
             self._field = "paragraph"
             self.paragraphs.append("")
+            self.tags.append(tag)
 
     def handle_endtag(self, tag: str) -> None:
         if not self._in_main:
