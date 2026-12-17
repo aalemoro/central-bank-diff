@@ -1,0 +1,193 @@
+"""The word list that ships with cbdiff, read against real and typical statement wording."""
+
+import pytest
+
+from cbdiff import ecb, fomc
+from cbdiff.tone import load_lexicon, score_tone
+
+FOMC_RELEASE = "https://www.federalreserve.gov/newsevents/pressreleases/monetary{}a.htm"
+ECB_RELEASE = "https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp{}.en.html"
+ECB_FILES = {"2026-07-23": "260723~29f24d99bc", "2026-09-10": "260910~314e508016", "2026-10-29": "261029~9a493adf17"}
+
+
+def fomc_tone(pages, day):
+    return score_tone(fomc.parse_statement(pages.get(FOMC_RELEASE.format(day.replace("-", "")))).text)
+
+
+def ecb_tone(pages, day):
+    return score_tone(ecb.parse_statement(pages.get(ECB_RELEASE.format(ECB_FILES[day]))).text)
+
+
+def phrases(tone):
+    return [(hit.direction, hit.phrase) for hit in tone.hits]
+
+
+def test_the_bundled_word_list_loads():
+    lexicon = load_lexicon()
+    assert lexicon.window == 7
+    assert [topic.name for topic in lexicon.topics] == [
+        "inflation",
+        "inflation risks",
+        "activity",
+        "labour market",
+        "unemployment",
+        "activity risks",
+        "policy rate",
+    ]
+
+
+def test_without_a_word_list_the_bundled_one_is_used():
+    assert phrases(score_tone("Inflation remains elevated.")) == [("hawkish", "inflation ... elevated")]
+
+
+# --- the recorded pages ---------------------------------------------------------
+
+
+def test_fomc_statement_of_december_2026(recorded_pages):
+    assert phrases(fomc_tone(recorded_pages, "2026-12-09")) == [
+        ("hawkish", "raise ... target range for the federal funds rate"),
+        ("hawkish", "economic activity ... strong"),
+        ("hawkish", "domestic spending ... resilient"),
+        ("hawkish", "capital investment ... robust"),
+        ("hawkish", "inflation ... elevated"),
+    ]
+
+
+def test_the_net_figure_does_not_tell_the_fomc_hold_of_october_2026_from_the_rises_around_it(recorded_pages):
+    # Every phrase is hawkish in all three, so each scores +1. In October the
+    # phrase on the policy rate comes from the sentence on the two members who
+    # voted against the decision because they preferred to raise the range.
+    for day in ("2026-09-16", "2026-10-28", "2026-12-09"):
+        tone = fomc_tone(recorded_pages, day)
+        assert (tone.hawkish, tone.dovish, tone.net) == (5, 0, 1.0)
+    october = fomc_tone(recorded_pages, "2026-10-28")
+    assert october.hits[-1].phrase == "raise ... target range for the federal funds rate"
+    assert october.hits[-1].sentence.startswith("Voting against the monetary policy action were")
+
+
+def test_ecb_decision_of_july_2026_has_no_phrase_that_counts(recorded_pages):
+    tone = ecb_tone(recorded_pages, "2026-07-23")
+    assert tone.hits == ()
+    assert tone.net is None
+
+
+def test_ecb_decision_of_september_2026(recorded_pages):
+    tone = ecb_tone(recorded_pages, "2026-09-10")
+    assert phrases(tone) == [
+        ("hawkish", "raise ... key ecb interest rates"),
+        ("hawkish", "inflation pressures ... above"),
+        ("hawkish", "inflation ... above"),
+        ("hawkish", "resilience ... euro area economy"),
+        ("hawkish", "upside ... inflation"),
+        ("dovish", "downside ... economic growth"),
+        ("hawkish", "raise ... key ecb interest rates"),
+    ]
+    assert tone.net == pytest.approx(5 / 7)
+
+
+def test_ecb_decision_of_october_2026(recorded_pages):
+    tone = ecb_tone(recorded_pages, "2026-10-29")
+    assert phrases(tone) == [
+        ("hawkish", "energy prices ... rise"),
+        ("hawkish", "upside risks to the inflation outlook"),
+        ("dovish", "downside risks to the growth outlook"),
+        ("hawkish", "drive up inflation"),
+        ("dovish", "lower growth"),
+        ("dovish", "weigh on inflation"),
+        ("dovish", "weigh on ... growth"),
+    ]
+    assert tone.net == pytest.approx(-1 / 7)
+
+
+# --- wording of the kind statements use -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("sentence", "expected"),
+    [
+        (
+            "Job gains have slowed, and the unemployment rate has moved up but remains low.",
+            [("dovish", "job gains ... slowed"), ("dovish", "unemployment rate ... moved up")],
+        ),
+        ("The unemployment rate has remained low.", [("hawkish", "unemployment rate ... low")]),
+        (
+            "Inflation has made further progress toward the Committee's 2 percent objective but remains somewhat elevated.",
+            [("dovish", "inflation ... progress")],
+        ),
+        (
+            "The Committee decided to lower the target range for the federal funds rate by 1/2 percentage point.",
+            [("dovish", "lower ... target range for the federal funds rate")],
+        ),
+        (
+            "The Committee anticipates that ongoing increases in the target range will be appropriate.",
+            [("hawkish", "increases ... target range")],
+        ),
+        ("The Committee remains highly attentive to inflation risks.", [("hawkish", "attentive ... inflation risks")]),
+        (
+            "The Committee judges that downside risks to employment have risen.",
+            [("dovish", "downside risks to employment")],
+        ),
+        (
+            "Recent indicators point to modest growth in spending and production.",
+            [("dovish", "modest growth in spending and production")],
+        ),
+        (
+            "Household spending and business fixed investment have remained strong.",
+            [("hawkish", "household spending ... strong"), ("hawkish", "business fixed investment ... strong")],
+        ),
+        ("Labor market conditions remain solid.", [("hawkish", "labor market conditions ... solid")]),
+        (
+            "The Governing Council today decided to lower the deposit facility rate by 25 basis points.",
+            [("dovish", "lower ... deposit facility rate")],
+        ),
+        ("Domestic price pressures remain strong.", [("hawkish", "domestic price pressures ... strong")]),
+        ("Wage growth is moderating.", [("dovish", "wage growth ... moderating")]),
+        ("The economy is expected to remain weak in the near term.", [("dovish", "economy ... weak")]),
+        (
+            "The risks to economic growth remain tilted to the downside.",
+            [("dovish", "risks to economic growth ... downside")],
+        ),
+    ],
+)
+def test_typical_wording_is_read_as_expected(sentence, expected):
+    assert phrases(score_tone(sentence)) == expected
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The Committee decided to maintain the target range for the federal funds rate at 5-1/4 to 5-1/2 percent.",
+        "The Governing Council today decided to keep the three key ECB interest rates unchanged.",
+        "The Committee seeks to achieve maximum employment and inflation at the rate of 2 percent over the longer run.",
+        "The Committee is strongly committed to returning inflation to its 2 percent objective.",
+        "In recent months, there has been a lack of further progress toward the Committee's 2 percent inflation objective.",
+        "Uncertainty about the economic outlook remains elevated.",
+        "Productivity growth is strong.",
+        "Economic activity expanded at a moderate pace.",
+        "The Governing Council is determined to ensure that inflation stabilises at its 2% target in the medium term.",
+        "Longer-term interest rates have increased.",
+    ],
+)
+def test_wording_that_takes_no_side_is_not_counted(sentence):
+    assert score_tone(sentence).hits == ()
+
+
+# --- known misreadings, kept here so that the README's list of limits stays true --
+
+
+def test_a_negation_is_not_read():
+    # The sentence rules a cut out for now; the count sees "reduce" next to "target range".
+    sentence = (
+        "The Committee does not expect it will be appropriate to reduce the target range "
+        "until it has gained greater confidence that inflation is moving sustainably toward 2 percent."
+    )
+    assert phrases(score_tone(sentence)) == [("dovish", "reduce ... target range")]
+
+
+def test_a_modifier_can_be_borrowed_from_the_next_clause():
+    # "above" describes inflation, not the pressures, yet it is within reach of both terms.
+    sentence = "The conflict continues to generate inflation pressures, and inflation is set to remain well above target."
+    assert phrases(score_tone(sentence)) == [
+        ("hawkish", "inflation pressures ... above"),
+        ("hawkish", "inflation ... above"),
+    ]
