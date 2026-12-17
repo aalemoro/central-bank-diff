@@ -8,8 +8,8 @@
 - [x] Regression tests on real statement pairs recorded by the `Live sources` workflow
 - [x] Word-level highlighting inside modified sentences
 - [x] Tone measure per statement from a documented, inspectable word list, and its change between meetings
-- [ ] Tone: read a modifier on the side its grammar allows (a verb before the term it acts on, an adjective next to its term or after it), so that it is not borrowed from the next clause; measure the change on the survey of the `Live sources` workflow
-- [ ] Tone: negation, and words that describe something else ("a stronger euro")
+- [x] Tone: keep a modifier in the clause of its term, and a verb that acts on what follows it on that side, so that words are not borrowed from the next clause; measured on the survey of the `Live sources` workflow
+- [ ] Tone: negation ("does not expect it will be appropriate to reduce"), tense ("the past inflation surge") and who is speaking (a dissent)
 - [ ] Single-file HTML report for a pair of statements
 - [ ] Timeline across meetings: how much of each statement was new, set against the similarity figures in Acosta and Meade (2015)
 - [ ] FOMC statements before 2021, from the Federal Reserve's historical pages
