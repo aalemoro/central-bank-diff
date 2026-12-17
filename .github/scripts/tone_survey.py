@@ -48,6 +48,7 @@ def main(arguments: list[str]) -> int:
 
     by_move: dict[str, list[tuple[Tone, Tone]]] = {}
     statements_with: Counter[tuple[str, str, str]] = Counter()
+    first_seen: dict[tuple[str, str, str], str] = {}
     for year in years:
         if year < since:
             continue
@@ -59,6 +60,8 @@ def main(arguments: list[str]) -> int:
             move = _MOVES[found.group(1) or found.group(2)] if found else "?"
             by_move.setdefault(move, []).append((tone, economy))
             statements_with.update({(hit.direction, hit.topic, hit.phrase) for hit in tone.hits})
+            for hit in tone.hits:
+                first_seen.setdefault((hit.direction, hit.topic, hit.phrase), f"{meeting.date}: {hit.sentence}")
             print(f"{meeting.date}  {move:5}  {_show(tone)}   without the policy rate: {_show(economy)}", flush=True)
 
     print()
@@ -69,9 +72,11 @@ def main(arguments: list[str]) -> int:
             f"   without the policy rate {_mean([economy.net for _, economy in tones])}"
         )
     print()
-    print("Phrases, by the number of statements that have them:")
-    for (direction, topic, phrase), count in sorted(statements_with.items(), key=lambda item: (-item[1], item[0])):
+    print("Phrases, by the number of statements that have them, each with the first sentence it was found in:")
+    for key, count in sorted(statements_with.items(), key=lambda item: (-item[1], item[0])):
+        direction, topic, phrase = key
         print(f"{count:4d}  {direction:<7}  {topic:<15}  {phrase}")
+        print(f"          {first_seen[key]}")
     return 0
 
 
