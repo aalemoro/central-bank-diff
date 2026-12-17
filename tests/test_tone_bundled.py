@@ -172,6 +172,44 @@ def test_wording_that_takes_no_side_is_not_counted(sentence):
     assert score_tone(sentence).hits == ()
 
 
+# --- sentences of FOMC statements that the first version of the list misread -------
+
+
+def test_supply_and_demand_is_not_a_mention_of_demand():
+    # 2022. "demand" used to pair with "higher", seven words on.
+    sentence = (
+        "Inflation remains elevated, reflecting supply and demand imbalances related to the pandemic, "
+        "higher food and energy prices, and broader price pressures."
+    )
+    assert phrases(score_tone(sentence)) == [
+        ("hawkish", "inflation ... elevated"),
+        ("hawkish", "higher food and energy prices"),
+        ("hawkish", "higher ... price pressures"),
+    ]
+
+
+def test_pressure_on_inflation_is_read_with_its_own_direction():
+    # 2022. "inflation" used to pair with "weighing on", which belongs to what follows.
+    sentence = (
+        "The invasion and related events are creating additional upward pressure on inflation "
+        "and are weighing on global economic activity."
+    )
+    assert phrases(score_tone(sentence)) == [
+        ("hawkish", "upward pressure on inflation"),
+        ("dovish", "weighing on ... economic activity"),
+    ]
+
+
+def test_the_aim_of_inflation_above_2_percent_is_not_read_as_high_inflation():
+    # 2021. Only the first mention says where inflation is; the other two state the aim.
+    sentence = (
+        "With inflation having run persistently below this longer-run goal, the Committee will aim to achieve "
+        "inflation moderately above 2 percent for some time so that inflation averages 2 percent over time "
+        "and longer-term inflation expectations remain well anchored at 2 percent."
+    )
+    assert phrases(score_tone(sentence)) == [("dovish", "inflation ... below")]
+
+
 # --- known misreadings, kept here so that the README's list of limits stays true --
 
 
