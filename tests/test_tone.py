@@ -2,7 +2,8 @@
 
 import pytest
 
-from cbdiff.tone import Lexicon, Topic, score_tone
+from cbdiff import diff_statements
+from cbdiff.tone import Lexicon, Topic, compare_tone, score_tone
 
 INFLATION = Topic(
     "inflation",
@@ -179,3 +180,63 @@ def test_net_tone_is_undefined_without_hits():
     assert tone.hits == ()
     assert (tone.hawkish, tone.dovish) == (0, 0)
     assert tone.net is None
+
+
+# --- two statements --------------------------------------------------------------
+
+
+def compared(before, after):
+    earlier, later, phrases = compare_tone(diff_statements(before, after), WORDS)
+    return earlier, later, [(phrase.kind, phrase.hit.phrase) for phrase in phrases]
+
+
+def test_phrases_of_two_statements_are_marked_like_their_sentences():
+    earlier, later, phrases = compared(
+        "Inflation remains elevated. Growth is weak. Energy prices picked up.",
+        "Inflation remains elevated. Growth is strong. Core inflation eased.",
+    )
+    assert phrases == [
+        ("unchanged", "inflation ... elevated"),
+        ("removed", "growth ... weak"),
+        ("added", "growth ... strong"),
+        ("removed", "energy prices picked up"),
+        ("added", "core inflation eased"),
+    ]
+    assert (earlier.hawkish, earlier.dovish) == (2, 1)
+    assert (later.hawkish, later.dovish) == (2, 1)
+
+
+def test_a_phrase_kept_by_a_reworded_sentence_is_unchanged():
+    earlier, later, phrases = compare_tone(
+        diff_statements(
+            "Inflation remains elevated, the Board said today.",
+            "Inflation remains elevated, the Board noted today.",
+        ),
+        WORDS,
+    )
+    assert [(phrase.kind, phrase.hit.phrase) for phrase in phrases] == [("unchanged", "inflation ... elevated")]
+    # Each tone keeps the sentence as its own statement has it; the list shows the later wording.
+    assert earlier.hits[0].sentence == "Inflation remains elevated, the Board said today."
+    assert later.hits[0].sentence == "Inflation remains elevated, the Board noted today."
+    assert phrases[0].hit.sentence == "Inflation remains elevated, the Board noted today."
+
+
+def test_a_reworded_sentence_lists_what_it_kept_then_what_went_then_what_came():
+    _, _, phrases = compared(
+        "Growth is strong, inflation remains elevated and energy prices picked up over the year.",
+        "Growth is strong, inflation has eased and energy prices picked up over the year.",
+    )
+    assert phrases == [
+        ("unchanged", "growth ... strong"),
+        ("removed", "inflation ... elevated"),
+        ("unchanged", "energy prices picked up"),
+        ("added", "inflation ... eased"),
+    ]
+
+
+def test_the_tones_are_those_of_the_two_statements_scored_alone():
+    before = "Inflation remains elevated. Growth is weak."
+    after = "Inflation has eased. Growth is weak. Energy prices picked up."
+    earlier, later, _ = compare_tone(diff_statements(before, after), WORDS)
+    assert earlier == score_tone(before, WORDS)
+    assert later == score_tone(after, WORDS)

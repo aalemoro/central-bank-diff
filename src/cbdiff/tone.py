@@ -16,12 +16,15 @@ from __future__ import annotations
 import configparser
 import os
 import re
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
 from pathlib import Path
 from typing import Literal, TypeVar
 
+from .diff import Change
 from .sentences import split_sentences
 
 Direction = Literal["hawkish", "dovish"]
@@ -76,6 +79,18 @@ class Hit:
 
 
 @dataclass(frozen=True)
+class Phrase:
+    """A phrase counted in two statements.
+
+    ``unchanged`` when both have it, ``removed`` when only the earlier one
+    does, ``added`` when only the later one does.
+    """
+
+    kind: Literal["unchanged", "added", "removed"]
+    hit: Hit
+
+
+@dataclass(frozen=True)
 class Tone:
     """The phrases counted in a text."""
 
@@ -104,6 +119,44 @@ def score_tone(text: str, lexicon: Lexicon | None = None) -> Tone:
     """
     lexicon = lexicon or load_lexicon()
     return Tone(tuple(hit for sentence in split_sentences(text) for hit in sentence_hits(sentence, lexicon)))
+
+
+def compare_tone(changes: Iterable[Change], lexicon: Lexicon | None = None) -> tuple[Tone, Tone, list[Phrase]]:
+    """The tone of the two statements of a comparison, and the phrases behind it.
+
+    ``changes`` is what ``diff_statements`` returns. The phrases follow the
+    order of the comparison and are marked like its sentences. Inside a
+    modified sentence a phrase is unchanged when both versions have the same
+    term with the same modifier; it is listed once, as the later version
+    has it, before the phrases that went and the ones that came.
+    """
+    lexicon = lexicon or load_lexicon()
+    earlier: list[Hit] = []
+    later: list[Hit] = []
+    phrases: list[Phrase] = []
+    for change in changes:
+        old = sentence_hits(change.before, lexicon) if change.before is not None else ()
+        new = sentence_hits(change.after, lexicon) if change.after is not None else ()
+        earlier.extend(old)
+        later.extend(new)
+        kept = Counter(map(_pair, old)) & Counter(map(_pair, new))
+        later_wording: dict[tuple[str, str, str, str], list[Hit]] = {}
+        for hit in new:
+            later_wording.setdefault(_pair(hit), []).append(hit)
+        left = Counter(kept)
+        for hit in old:
+            if left[_pair(hit)]:
+                left[_pair(hit)] -= 1
+                phrases.append(Phrase("unchanged", later_wording[_pair(hit)].pop(0)))
+            else:
+                phrases.append(Phrase("removed", hit))
+        left = Counter(kept)
+        for hit in new:
+            if left[_pair(hit)]:
+                left[_pair(hit)] -= 1
+            else:
+                phrases.append(Phrase("added", hit))
+    return Tone(tuple(earlier)), Tone(tuple(later)), phrases
 
 
 def sentence_hits(sentence: str, lexicon: Lexicon | None = None) -> tuple[Hit, ...]:
@@ -140,6 +193,11 @@ def sentence_hits(sentence: str, lexicon: Lexicon | None = None) -> tuple[Hit, .
             phrase = f"{first} {second}" if gap == 0 else f"{first} ... {second}"
             hits.append(Hit(direction, topic, term, modifier, phrase, sentence))
     return tuple(hits)
+
+
+def _pair(hit: Hit) -> tuple[str, str, str, str]:
+    """What makes two hits the same phrase, whatever the sentence around them."""
+    return hit.direction, hit.topic, hit.term, hit.modifier
 
 
 def _words(text: str) -> list[str]:
