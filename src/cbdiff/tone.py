@@ -1,0 +1,176 @@
+"""Hawkish and dovish phrases in a statement, counted from a word list.
+
+A phrase is a *term*, what the sentence is about (inflation, growth, the
+policy rate), with a *modifier* that says where it is going (elevated, weak,
+raise), in the same sentence and at most ``window`` words apart. The word
+list groups terms into topics, and each topic says which modifiers make a
+phrase hawkish and which make it dovish.
+
+The design is the one of Apel, Blix Grimaldi and Hull (2022), who count
+term-modifier pairs up to seven words apart in FOMC minutes and transcripts.
+The word list is this project's own.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Literal, TypeVar
+
+from .sentences import split_sentences
+
+Direction = Literal["hawkish", "dovish"]
+_Label = TypeVar("_Label")
+
+# A word: letters and digits, with hyphens or slashes inside ("second-round", "1/4").
+_WORD = re.compile(r"[a-z0-9]+(?:[-/][a-z0-9]+)*")
+_POSSESSIVE = re.compile(r"['’]s\b")
+
+
+@dataclass(frozen=True)
+class Topic:
+    """Terms that are read the same way, and the modifiers that give them a direction."""
+
+    name: str
+    terms: tuple[str, ...]
+    hawkish: tuple[str, ...] = ()
+    dovish: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Lexicon:
+    """A word list.
+
+    ``neutral`` holds phrases that contain a term without saying anything
+    about its direction ("price stability", "productivity growth"): they hide
+    the term inside them. ``window`` is the largest number of words allowed
+    between a term and its modifier.
+    """
+
+    topics: tuple[Topic, ...]
+    neutral: tuple[str, ...] = ()
+    window: int = 7
+
+
+@dataclass(frozen=True)
+class Hit:
+    """One phrase that was counted.
+
+    ``term`` and ``modifier`` are the entries of the word list; ``phrase``
+    puts them in the order of the text, with ``...`` for the words between.
+    """
+
+    direction: Direction
+    topic: str
+    term: str
+    modifier: str
+    phrase: str
+    sentence: str
+
+
+@dataclass(frozen=True)
+class Tone:
+    """The phrases counted in a text."""
+
+    hits: tuple[Hit, ...]
+
+    @property
+    def hawkish(self) -> int:
+        return sum(hit.direction == "hawkish" for hit in self.hits)
+
+    @property
+    def dovish(self) -> int:
+        return len(self.hits) - self.hawkish
+
+    @property
+    def net(self) -> float | None:
+        """(hawkish - dovish) / (hawkish + dovish): from -1 to +1, ``None`` without hits."""
+        if not self.hits:
+            return None
+        return (self.hawkish - self.dovish) / len(self.hits)
+
+
+def score_tone(text: str, lexicon: Lexicon) -> Tone:
+    """Count the hawkish and dovish phrases of ``text``, sentence by sentence."""
+    return Tone(tuple(hit for sentence in split_sentences(text) for hit in sentence_hits(sentence, lexicon)))
+
+
+def sentence_hits(sentence: str, lexicon: Lexicon) -> tuple[Hit, ...]:
+    """The phrases counted in one sentence, in the order of their terms.
+
+    Every mention of a term counts at most once: with the nearest modifier of
+    its topic, and on a tie with the one that comes after the term, which is
+    more often its own predicate ("..., though inflation remains elevated").
+    A term inside a longer term or inside a neutral phrase is not a mention
+    of its own. One modifier can serve several terms ("weigh on inflation and
+    growth").
+    """
+    words = _words(sentence)
+    terms, modifiers = _compile(lexicon)
+    found: dict[str, list[tuple[int, int, tuple[Direction, str]]]] = {}
+    hits: list[Hit] = []
+    for start, end, (topic, term) in _occurrences(words, terms):
+        if topic is None:
+            continue
+        if topic not in found:
+            found[topic] = _occurrences(words, modifiers[topic])
+        nearest: tuple[int, bool, Direction, str] | None = None
+        for modifier_start, modifier_end, (direction, modifier) in found[topic]:
+            before = modifier_end <= start
+            gap = start - modifier_end if before else modifier_start - end
+            # A negative gap is a modifier made of the term's own words. Read
+            # left to right, so on equal gaps the later one, after the term, stays.
+            if 0 <= gap <= lexicon.window and (nearest is None or gap <= nearest[0]):
+                nearest = (gap, before, direction, modifier)
+        if nearest is not None:
+            gap, before, direction, modifier = nearest
+            first, second = (modifier, term) if before else (term, modifier)
+            phrase = f"{first} {second}" if gap == 0 else f"{first} ... {second}"
+            hits.append(Hit(direction, topic, term, modifier, phrase, sentence))
+    return tuple(hits)
+
+
+def _words(text: str) -> list[str]:
+    return _WORD.findall(_POSSESSIVE.sub("", text.lower()))
+
+
+def _occurrences(
+    words: list[str], phrases: dict[tuple[str, ...], _Label]
+) -> list[tuple[int, int, _Label]]:
+    """Where ``phrases`` occur in ``words``: reading left to right, the longest one first, no overlaps."""
+    longest = max(map(len, phrases), default=0)
+    found: list[tuple[int, int, _Label]] = []
+    position = 0
+    while position < len(words):
+        for size in range(min(longest, len(words) - position), 0, -1):
+            key = tuple(words[position : position + size])
+            if key in phrases:
+                found.append((position, position + size, phrases[key]))
+                position += size
+                break
+        else:
+            position += 1
+    return found
+
+
+@lru_cache(maxsize=8)
+def _compile(
+    lexicon: Lexicon,
+) -> tuple[
+    dict[tuple[str, ...], tuple[str | None, str]],
+    dict[str, dict[tuple[str, ...], tuple[Direction, str]]],
+]:
+    """The word list as lookups: terms (neutral phrases under ``None``) and each topic's modifiers."""
+    terms: dict[tuple[str, ...], tuple[str | None, str]] = {
+        tuple(_words(phrase)): (None, phrase) for phrase in lexicon.neutral
+    }
+    modifiers: dict[str, dict[tuple[str, ...], tuple[Direction, str]]] = {}
+    for topic in lexicon.topics:
+        for term in topic.terms:
+            terms[tuple(_words(term))] = (topic.name, term)
+        modifiers[topic.name] = {
+            **{tuple(_words(word)): ("hawkish", word) for word in topic.hawkish},
+            **{tuple(_words(word)): ("dovish", word) for word in topic.dovish},
+        }
+    return terms, modifiers

@@ -1,0 +1,181 @@
+"""The tone measure: which phrases count, and how they add up."""
+
+import pytest
+
+from cbdiff.tone import Lexicon, Topic, score_tone
+
+INFLATION = Topic(
+    "inflation",
+    terms=("inflation", "core inflation", "energy prices"),
+    hawkish=("elevated", "higher", "rise", "picked up", "drive up"),
+    dovish=("eased", "lower", "weigh on"),
+)
+ACTIVITY = Topic(
+    "activity",
+    terms=("growth", "economic activity"),
+    hawkish=("strong", "solid"),
+    dovish=("lower", "weak", "weigh on"),
+)
+WORDS = Lexicon(topics=(INFLATION, ACTIVITY), neutral=("productivity growth",))
+
+
+def hits(text, lexicon=WORDS):
+    return [(hit.direction, hit.topic, hit.term, hit.modifier) for hit in score_tone(text, lexicon).hits]
+
+
+# --- what counts --------------------------------------------------------------
+
+
+def test_a_term_followed_by_a_hawkish_modifier_counts_as_hawkish():
+    assert hits("Inflation remains elevated.") == [("hawkish", "inflation", "inflation", "elevated")]
+
+
+def test_a_term_followed_by_a_dovish_modifier_counts_as_dovish():
+    assert hits("Inflation has eased over the past year.") == [("dovish", "inflation", "inflation", "eased")]
+
+
+def test_the_modifier_may_come_before_the_term():
+    assert hits("Higher inflation is expected.") == [("hawkish", "inflation", "inflation", "higher")]
+
+
+def test_a_term_without_a_modifier_does_not_count():
+    assert hits("The Committee seeks inflation at the rate of 2 percent over the longer run.") == []
+
+
+def test_a_modifier_without_a_term_does_not_count():
+    assert hits("Uncertainty remains elevated.") == []
+
+
+def test_a_modifier_counts_only_for_the_topics_that_list_it():
+    # "elevated" is on the inflation list, not on the activity list.
+    assert hits("Growth remains elevated.") == []
+
+
+def test_terms_and_modifiers_of_several_words_are_matched_whole():
+    assert hits("Energy prices picked up.") == [("hawkish", "inflation", "energy prices", "picked up")]
+
+
+def test_capitals_and_line_breaks_do_not_matter():
+    assert hits("INFLATION\nremains   Elevated.") == [("hawkish", "inflation", "inflation", "elevated")]
+
+
+def test_a_possessive_ending_is_not_part_of_the_word():
+    assert hits("Inflation’s rise was expected.") == [("hawkish", "inflation", "inflation", "rise")]
+
+
+def test_only_whole_words_match():
+    # "strongly" is not "strong", and "disinflation" is not "inflation".
+    assert hits("The Committee is strongly committed to growth.") == []
+    assert hits("Disinflation picked up.") == []
+
+
+# --- the window ---------------------------------------------------------------
+
+
+def test_up_to_seven_words_may_stand_between_term_and_modifier():
+    assert len(hits("Inflation one two three four five six seven elevated.")) == 1
+    assert hits("Inflation one two three four five six seven eight elevated.") == []
+
+
+def test_the_window_belongs_to_the_word_list():
+    narrow = Lexicon(topics=(INFLATION,), window=1)
+    assert len(hits("Inflation remains elevated.", narrow)) == 1
+    assert hits("Inflation still remains elevated.", narrow) == []
+
+
+def test_term_and_modifier_must_share_a_sentence():
+    assert hits("The Committee discussed inflation. Elevated uncertainty was noted.") == []
+
+
+# --- one count per mention ----------------------------------------------------
+
+
+def test_each_mention_of_a_term_counts_once_with_its_nearest_modifier():
+    assert hits("Inflation eased but remains elevated.") == [("dovish", "inflation", "inflation", "eased")]
+    assert hits("Economic activity is expanding at a strong, solid pace.") == [
+        ("hawkish", "activity", "economic activity", "strong")
+    ]
+
+
+def test_on_a_tie_the_modifier_after_the_term_wins():
+    # "eased" and "elevated" are both one word away from the second term. The
+    # one after it is its own predicate; the one before belongs to the clause
+    # that precedes.
+    assert hits("Energy prices eased, though inflation remains elevated.") == [
+        ("dovish", "inflation", "energy prices", "eased"),
+        ("hawkish", "inflation", "inflation", "elevated"),
+    ]
+
+
+def test_two_mentions_count_twice():
+    assert hits("Inflation eased, though core inflation remains elevated.") == [
+        ("dovish", "inflation", "inflation", "eased"),
+        ("hawkish", "inflation", "core inflation", "elevated"),
+    ]
+
+
+def test_a_term_inside_a_longer_term_is_one_mention():
+    assert hits("Core inflation picked up.") == [("hawkish", "inflation", "core inflation", "picked up")]
+
+
+def test_a_neutral_phrase_hides_the_term_inside_it():
+    assert hits("Productivity growth is strong.") == []
+    assert hits("Growth is strong.") == [("hawkish", "activity", "growth", "strong")]
+
+
+def test_the_words_of_a_term_are_not_its_modifier():
+    jobs = Lexicon(topics=(Topic("jobs", terms=("job gains",), hawkish=("gains",)),))
+    assert hits("Job gains continued.", jobs) == []
+    assert hits("Job gains showed further gains.", jobs) == [("hawkish", "jobs", "job gains", "gains")]
+
+
+def test_one_modifier_can_serve_two_terms():
+    assert hits("Tighter financing conditions weigh on inflation and growth.") == [
+        ("dovish", "inflation", "inflation", "weigh on"),
+        ("dovish", "activity", "growth", "weigh on"),
+    ]
+
+
+def test_each_topic_reads_a_shared_word_its_own_way():
+    reversed_for_jobs = Lexicon(
+        topics=(INFLATION, Topic("unemployment", terms=("unemployment",), hawkish=("lower",), dovish=("higher",)))
+    )
+    assert hits("Higher inflation and higher unemployment.", reversed_for_jobs) == [
+        ("hawkish", "inflation", "inflation", "higher"),
+        ("dovish", "unemployment", "unemployment", "higher"),
+    ]
+
+
+# --- what a hit and a tone hold ------------------------------------------------
+
+
+def test_a_hit_keeps_the_sentence_it_was_found_in():
+    tone = score_tone("Growth is weak. Inflation remains elevated.", WORDS)
+    assert [hit.sentence for hit in tone.hits] == ["Growth is weak.", "Inflation remains elevated."]
+
+
+def test_a_hit_reads_as_a_phrase_in_the_order_of_the_text():
+    tone = score_tone("Higher inflation is expected. Inflation remains elevated. Energy prices picked up.", WORDS)
+    assert [hit.phrase for hit in tone.hits] == [
+        "higher inflation",
+        "inflation ... elevated",
+        "energy prices picked up",
+    ]
+
+
+def test_net_tone_is_the_balance_of_the_hits_over_their_number():
+    tone = score_tone("Inflation remains elevated. Growth is weak. Energy prices picked up.", WORDS)
+    assert (tone.hawkish, tone.dovish) == (2, 1)
+    assert tone.net == pytest.approx(1 / 3)
+
+
+def test_net_tone_runs_from_minus_one_to_plus_one():
+    assert score_tone("Inflation remains elevated.", WORDS).net == 1.0
+    assert score_tone("Growth is weak.", WORDS).net == -1.0
+
+
+def test_net_tone_is_undefined_without_hits():
+    tone = score_tone("The Committee met today.", WORDS)
+    assert tone.hits == ()
+    assert (tone.hawkish, tone.dovish) == (0, 0)
+    assert tone.net is None
