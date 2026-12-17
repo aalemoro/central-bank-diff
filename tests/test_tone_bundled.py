@@ -176,7 +176,7 @@ def test_wording_that_takes_no_side_is_not_counted(sentence):
 
 
 def test_supply_and_demand_is_not_a_mention_of_demand():
-    # 2022. "demand" used to pair with "higher", seven words on.
+    # Statement of 27 July 2022. "demand" used to pair with "higher", five words on.
     sentence = (
         "Inflation remains elevated, reflecting supply and demand imbalances related to the pandemic, "
         "higher food and energy prices, and broader price pressures."
@@ -189,7 +189,7 @@ def test_supply_and_demand_is_not_a_mention_of_demand():
 
 
 def test_pressure_on_inflation_is_read_with_its_own_direction():
-    # 2022. "inflation" used to pair with "weighing on", which belongs to what follows.
+    # Statement of 15 June 2022. "inflation" used to pair with "weighing on", which belongs to what follows.
     sentence = (
         "The invasion and related events are creating additional upward pressure on inflation "
         "and are weighing on global economic activity."
@@ -201,7 +201,7 @@ def test_pressure_on_inflation_is_read_with_its_own_direction():
 
 
 def test_the_aim_of_inflation_above_2_percent_is_not_read_as_high_inflation():
-    # January 2021. Only the first mention says where inflation is; the other two state the aim.
+    # Statement of 27 January 2021. Only the first mention says where inflation is; the other two state the aim.
     sentence = (
         "With inflation running persistently below this longer-run goal, the Committee will aim to achieve "
         "inflation moderately above 2 percent for some time so that inflation averages 2 percent over time "
@@ -211,7 +211,7 @@ def test_the_aim_of_inflation_above_2_percent_is_not_read_as_high_inflation():
 
 
 def test_a_condition_for_raising_rates_is_not_read_as_rising_inflation():
-    # January 2021. Rates stay where they are until inflation "has risen to 2 percent".
+    # Statement of 27 January 2021. Rates stay where they are until inflation "has risen to 2 percent".
     sentence = (
         "The Committee decided to keep the target range for the federal funds rate at 0 to 1/4 percent and "
         "expects it will be appropriate to maintain this target range until labor market conditions have reached "
@@ -225,7 +225,7 @@ def test_a_condition_for_raising_rates_is_not_read_as_rising_inflation():
 
 
 def test_a_negation_is_not_read():
-    # The sentence rules a cut out for now; the count sees "reduce" next to "target range".
+    # Statement of 31 January 2024. The sentence rules a cut out for now; the count sees "reduce" next to "target range".
     sentence = (
         "The Committee does not expect it will be appropriate to reduce the target range "
         "until it has gained greater confidence that inflation is moving sustainably toward 2 percent."
