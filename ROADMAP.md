@@ -7,7 +7,9 @@
 - [x] Fetch ECB monetary policy decisions from ecb.europa.eu (yearly lists and press releases, 1999 to date) with the same cache
 - [x] Regression tests on real statement pairs recorded by the `Live sources` workflow
 - [x] Word-level highlighting inside modified sentences
-- [ ] Tone measure per statement from a documented, inspectable word list, and its change between meetings
+- [x] Tone measure per statement from a documented, inspectable word list, and its change between meetings
+- [ ] Tone: read a modifier on the side its grammar allows (a verb before the term it acts on, an adjective next to its term or after it), so that it is not borrowed from the next clause; measure the change on the survey of the `Live sources` workflow
+- [ ] Tone: negation, and words that describe something else ("a stronger euro")
 - [ ] Single-file HTML report for a pair of statements
 - [ ] Timeline across meetings: how much of each statement was new, set against the similarity figures in Acosta and Meade (2015)
 - [ ] FOMC statements before 2021, from the Federal Reserve's historical pages
