@@ -2,7 +2,8 @@
 
 ``cbdiff BEFORE AFTER`` compares two local text files. ``cbdiff fomc`` and
 ``cbdiff ecb`` compare statements downloaded from the Federal Reserve and
-from the European Central Bank.
+from the European Central Bank. With ``--tone`` each of them also counts the
+hawkish and dovish phrases of the two statements.
 """
 
 from __future__ import annotations
@@ -23,10 +24,13 @@ from . import __version__, ecb, fomc
 from .diff import Change, diff_statements, diff_words
 from .fetch import FetchError, Fetcher, default_cache_dir
 from .statement import Meeting, Statement
+from .tone import Lexicon, Phrase, Tone, compare_tone, load_lexicon
 
 _KINDS = ("unchanged", "modified", "added", "removed")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _RED, _GREEN, _RESET = "\x1b[31m", "\x1b[32m", "\x1b[0m"
+# How a phrase is marked in the list under the tone table, and its colour.
+_PHRASE_MARKS = {"unchanged": (" ", ""), "removed": ("-", _RED), "added": ("+", _GREEN)}
 
 
 class _Calendar(Protocol):
@@ -125,6 +129,42 @@ def render(changes: list[Change], *, color: bool = False) -> str:
     return "\n".join(lines)
 
 
+def render_tone(
+    labels: tuple[str, str], before: Tone, after: Tone, phrases: list[Phrase], *, color: bool = False
+) -> str:
+    """The tone of two statements as a small table, then the phrases behind it.
+
+    ``net`` is (hawkish - dovish) / (hawkish + dovish), and ``n/a`` for a
+    statement without phrases. The phrases carry the marks of the sentences:
+    ``-`` for one that only the earlier statement has, ``+`` for one that
+    only the later has. With ``color`` those are also painted red and green.
+    """
+    width = max(map(len, ("Tone", "change", *labels)))
+    rows = [("Tone", "hawkish", "dovish", "net")]
+    rows += [
+        (label, str(tone.hawkish), str(tone.dovish), _net(tone.net))
+        for label, tone in zip(labels, (before, after))
+    ]
+    rows.append(
+        (
+            "change",
+            _signed(after.hawkish - before.hawkish),
+            _signed(after.dovish - before.dovish),
+            _net_change(before.net, after.net),
+        )
+    )
+    lines = [f"{label:<{width}}{hawkish:>9}{dovish:>8}{net:>7}" for label, hawkish, dovish, net in rows]
+    if phrases:
+        lines.append("")
+        topic_width = max(len(phrase.hit.topic) for phrase in phrases)
+        for phrase in phrases:
+            mark, paint = _PHRASE_MARKS[phrase.kind]
+            hit = phrase.hit
+            line = f"{mark} {hit.direction:<7}  {hit.topic:<{topic_width}}  {hit.phrase}"
+            lines.append(f"{paint}{line}{_RESET}" if color and paint else line)
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else list(argv)
     if arguments and arguments[0] in _SOURCES:
@@ -146,6 +186,7 @@ def _files(arguments: list[str]) -> int:
     _add_diff_options(parser)
     parser.add_argument("--version", action="version", version=f"cbdiff {__version__}")
     args = parser.parse_args(arguments)
+    lexicon = _word_list(parser, args)
 
     try:
         before = args.before.read_text(encoding="utf-8")
@@ -154,10 +195,11 @@ def _files(arguments: list[str]) -> int:
     except (OSError, ValueError) as error:
         parser.exit(2, f"cbdiff: {error}\n")
 
-    if args.json:
-        _emit(_to_json([_as_json(change) for change in changes]))
-    else:
-        _emit(render(changes, color=_use_color(args.color)))
+    result: object = [_as_json(change) for change in changes]
+    if lexicon is not None:
+        # With the tone there are two things to print, so the list gets a name.
+        result = {"changes": result}
+    _report(args, changes, lexicon, ("before", "after"), result)
     return 0
 
 
@@ -198,6 +240,9 @@ def _statements(source: _Source, arguments: list[str]) -> int:
         parser.error("--list takes no dates")
     if args.since is not None and not args.list:
         parser.error("--since goes with --list")
+    if args.tone and args.list:
+        parser.error("--tone goes with a comparison, not with --list")
+    lexicon = _word_list(parser, args)
 
     pages = Fetcher(
         args.cache_dir or default_cache_dir(),
@@ -222,22 +267,47 @@ def _statements(source: _Source, arguments: list[str]) -> int:
     except (FetchError, ValueError) as error:
         parser.exit(2, f"cbdiff: {error}\n")
 
-    if args.json:
-        result = {
-            "before": _describe(before),
-            "after": _describe(after),
-            "changes": [_as_json(change) for change in changes],
-        }
-        _emit(_to_json(result))
-    else:
-        header = [
-            f"{source.title}: {before.date} -> {after.date}",
-            f"before: {before.url}",
-            f"after:  {after.url}",
-            "",
-        ]
-        _emit("\n".join(header) + "\n" + render(changes, color=_use_color(args.color)))
+    result = {
+        "before": _describe(before),
+        "after": _describe(after),
+        "changes": [_as_json(change) for change in changes],
+    }
+    header = [
+        f"{source.title}: {before.date} -> {after.date}",
+        f"before: {before.url}",
+        f"after:  {after.url}",
+        "",
+    ]
+    labels = (before.date.isoformat(), after.date.isoformat())
+    _report(args, changes, lexicon, labels, result, header="\n".join(header) + "\n")
     return 0
+
+
+def _report(
+    args: argparse.Namespace,
+    changes: list[Change],
+    lexicon: Lexicon | None,
+    labels: tuple[str, str],
+    result: object,
+    *,
+    header: str = "",
+) -> None:
+    """Print a comparison as text or as JSON, followed by its tone when a word list is given.
+
+    ``result`` is the JSON form of the comparison; ``labels`` name the two
+    statements in the tone table.
+    """
+    tone = compare_tone(changes, lexicon) if lexicon is not None else None
+    if args.json:
+        if tone is not None:
+            result["tone"] = _tone_as_json(tone[0], tone[1])
+        _emit(_to_json(result))
+        return
+    color = _use_color(args.color)
+    output = header + render(changes, color=color)
+    if tone is not None:
+        output += "\n\n" + render_tone(labels, *tone, color=color)
+    _emit(output)
 
 
 def _add_diff_options(parser: argparse.ArgumentParser) -> None:
@@ -254,6 +324,33 @@ def _add_diff_options(parser: argparse.ArgumentParser) -> None:
         default="auto",
         help="paint removed text red and added text green: auto (the default) does it on a terminal only",
     )
+    parser.add_argument(
+        "--tone",
+        action="store_true",
+        help="after the comparison, count the hawkish and dovish phrases of both statements and list them",
+    )
+    parser.add_argument(
+        "--lexicon",
+        type=Path,
+        metavar="FILE",
+        help="with --tone: count with the word list in FILE instead of the built-in one",
+    )
+
+
+def _word_list(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Lexicon | None:
+    """The word list to count with, or ``None`` when no tone is asked for.
+
+    Read before anything is downloaded, so that a list that cannot be used
+    ends the command at once.
+    """
+    if args.lexicon is not None and not args.tone:
+        parser.error("--lexicon goes with --tone")
+    if not args.tone:
+        return None
+    try:
+        return load_lexicon(args.lexicon)
+    except (OSError, ValueError) as error:
+        parser.exit(2, f"cbdiff: {error}\n")
 
 
 def _date(text: str) -> dt.date:
@@ -369,6 +466,45 @@ def _as_json(change: Change) -> dict[str, object]:
     if change.kind == "modified":
         words = [asdict(span) for span in diff_words(change.before, change.after)]
     return {**asdict(change), "words": words}
+
+
+def _tone_as_json(before: Tone, after: Tone) -> dict[str, object]:
+    """Both tones with their phrases, and the change from one to the other, unrounded."""
+    return {
+        "before": _one_tone_as_json(before),
+        "after": _one_tone_as_json(after),
+        "change": {
+            "hawkish": after.hawkish - before.hawkish,
+            "dovish": after.dovish - before.dovish,
+            "net": None if before.net is None or after.net is None else after.net - before.net,
+        },
+    }
+
+
+def _one_tone_as_json(tone: Tone) -> dict[str, object]:
+    return {
+        "hawkish": tone.hawkish,
+        "dovish": tone.dovish,
+        "net": tone.net,
+        "hits": [asdict(hit) for hit in tone.hits],
+    }
+
+
+def _net(value: float | None) -> str:
+    if value is None:
+        return "n/a"
+    return "0.00" if abs(value) < 0.005 else f"{value:+.2f}"
+
+
+def _net_change(before: float | None, after: float | None) -> str:
+    if before is None or after is None:
+        return "n/a"
+    # The difference of the two figures as printed, so that the table adds up.
+    return _net(round(after, 2) - round(before, 2))
+
+
+def _signed(count: int) -> str:
+    return f"{count:+d}" if count else "0"
 
 
 def _describe(meeting: Meeting) -> dict[str, str]:
