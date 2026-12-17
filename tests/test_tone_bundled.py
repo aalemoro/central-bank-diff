@@ -201,13 +201,24 @@ def test_pressure_on_inflation_is_read_with_its_own_direction():
 
 
 def test_the_aim_of_inflation_above_2_percent_is_not_read_as_high_inflation():
-    # 2021. Only the first mention says where inflation is; the other two state the aim.
+    # January 2021. Only the first mention says where inflation is; the other two state the aim.
     sentence = (
-        "With inflation having run persistently below this longer-run goal, the Committee will aim to achieve "
+        "With inflation running persistently below this longer-run goal, the Committee will aim to achieve "
         "inflation moderately above 2 percent for some time so that inflation averages 2 percent over time "
-        "and longer-term inflation expectations remain well anchored at 2 percent."
+        "and longer\u2011term inflation expectations remain well anchored at 2 percent."
     )
     assert phrases(score_tone(sentence)) == [("dovish", "inflation ... below")]
+
+
+def test_a_condition_for_raising_rates_is_not_read_as_rising_inflation():
+    # January 2021. Rates stay where they are until inflation "has risen to 2 percent".
+    sentence = (
+        "The Committee decided to keep the target range for the federal funds rate at 0 to 1/4 percent and "
+        "expects it will be appropriate to maintain this target range until labor market conditions have reached "
+        "levels consistent with the Committee's assessments of maximum employment and inflation has risen to "
+        "2 percent and is on track to moderately exceed 2 percent for some time."
+    )
+    assert score_tone(sentence).hits == ()
 
 
 # --- known misreadings, kept here so that the README's list of limits stays true --
