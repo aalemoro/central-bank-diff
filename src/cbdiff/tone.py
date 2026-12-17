@@ -32,6 +32,8 @@ _Label = TypeVar("_Label")
 
 # A word: letters and digits, with hyphens or slashes inside ("second-round", "1/4").
 _WORD = re.compile(r"[a-z0-9]+(?:[-/][a-z0-9]+)*")
+# A word, or a mark that ends a clause: comma, semicolon, colon, dash, bracket.
+_WORD_OR_BREAK = re.compile(_WORD.pattern + r"|[,;:\u2013\u2014()\[\]]")
 _POSSESSIVE = re.compile(r"['’]s\b")
 # The hyphen and the non-breaking hyphen, which the Federal Reserve uses in "longer-term".
 _HYPHENS = str.maketrans({"\u2010": "-", "\u2011": "-"})
@@ -41,12 +43,17 @@ _TOPIC_KEYS = ("terms", "hawkish", "dovish")
 
 @dataclass(frozen=True)
 class Topic:
-    """Terms that are read the same way, and the modifiers that give them a direction."""
+    """Terms that are read the same way, and the modifiers that give them a direction.
+
+    ``forward`` names the modifiers that act on what follows them, as "weigh
+    on" does: they pair only with a term that comes after.
+    """
 
     name: str
     terms: tuple[str, ...]
     hawkish: tuple[str, ...] = ()
     dovish: tuple[str, ...] = ()
+    forward: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -165,16 +172,23 @@ def sentence_hits(sentence: str, lexicon: Lexicon | None = None) -> tuple[Hit, .
     """The phrases counted in one sentence, in the order of their terms.
 
     Every mention of a term counts at most once: with the nearest modifier of
-    its topic, and on a tie with the one that comes after the term, which is
-    more often its own predicate ("..., though inflation remains elevated").
-    A term inside a longer term or inside a neutral phrase is not a mention
-    of its own. One modifier can serve several terms ("weigh on inflation and
-    growth").
+    its topic, and on a tie with the one that comes before the term. A term
+    inside a longer term or inside a neutral phrase is not a mention of its
+    own.
+
+    A modifier and its term stand in the same clause: a comma, a semicolon, a
+    colon, a dash or a bracket between them stops the pairing, so that a word
+    is not borrowed from the clause next door ("job gains have remained low,
+    and the unemployment rate ..."). The modifiers that a topic lists as
+    ``forward`` are verbs that act on what follows them. They pair only with
+    a term that comes after, and they are the ones that may cross a comma,
+    down a list: "weigh on economic activity, hiring, and inflation". One
+    modifier can serve several terms.
     """
     lexicon = lexicon or load_lexicon()
-    words = _words(sentence)
+    words, clause = _read(sentence)
     terms, modifiers = _compile(lexicon)
-    found: dict[str, list[tuple[int, int, tuple[Direction, str]]]] = {}
+    found: dict[str, list[tuple[int, int, tuple[Direction, str, bool]]]] = {}
     hits: list[Hit] = []
     for start, end, (topic, term) in _occurrences(words, terms):
         if topic is None:
@@ -182,12 +196,19 @@ def sentence_hits(sentence: str, lexicon: Lexicon | None = None) -> tuple[Hit, .
         if topic not in found:
             found[topic] = _occurrences(words, modifiers[topic])
         nearest: tuple[int, bool, Direction, str] | None = None
-        for modifier_start, modifier_end, (direction, modifier) in found[topic]:
+        for modifier_start, modifier_end, (direction, modifier, forward) in found[topic]:
             before = modifier_end <= start
             gap = start - modifier_end if before else modifier_start - end
-            # A negative gap is a modifier made of the term's own words. Read
-            # left to right, so on equal gaps the later one, after the term, stays.
-            if 0 <= gap <= lexicon.window and (nearest is None or gap <= nearest[0]):
+            # A negative gap is a modifier made of the term's own words.
+            if not 0 <= gap <= lexicon.window:
+                continue
+            if forward:
+                if not before:
+                    continue
+            elif clause[modifier_end - 1 if before else end - 1] != clause[start if before else modifier_start]:
+                continue
+            # Read left to right, so on equal gaps the first one, before the term, stays.
+            if nearest is None or gap < nearest[0]:
                 nearest = (gap, before, direction, modifier)
         if nearest is not None:
             gap, before, direction, modifier = nearest
@@ -203,7 +224,25 @@ def _pair(hit: Hit) -> tuple[str, str, str, str]:
 
 
 def _words(text: str) -> list[str]:
-    return _WORD.findall(_POSSESSIVE.sub("", text.lower().translate(_HYPHENS)))
+    return _WORD.findall(_normalise(text))
+
+
+def _read(sentence: str) -> tuple[list[str], list[int]]:
+    """The words of a sentence and, for each word, the number of the clause it stands in."""
+    words: list[str] = []
+    clause: list[int] = []
+    number = 0
+    for token in _WORD_OR_BREAK.findall(_normalise(sentence)):
+        if token[0].isalnum():
+            words.append(token)
+            clause.append(number)
+        else:
+            number += 1
+    return words, clause
+
+
+def _normalise(text: str) -> str:
+    return _POSSESSIVE.sub("", text.lower().translate(_HYPHENS))
 
 
 def _occurrences(
@@ -230,19 +269,19 @@ def _compile(
     lexicon: Lexicon,
 ) -> tuple[
     dict[tuple[str, ...], tuple[str | None, str]],
-    dict[str, dict[tuple[str, ...], tuple[Direction, str]]],
+    dict[str, dict[tuple[str, ...], tuple[Direction, str, bool]]],
 ]:
     """The word list as lookups: terms (neutral phrases under ``None``) and each topic's modifiers."""
     terms: dict[tuple[str, ...], tuple[str | None, str]] = {
         tuple(_words(phrase)): (None, phrase) for phrase in lexicon.neutral
     }
-    modifiers: dict[str, dict[tuple[str, ...], tuple[Direction, str]]] = {}
+    modifiers: dict[str, dict[tuple[str, ...], tuple[Direction, str, bool]]] = {}
     for topic in lexicon.topics:
         for term in topic.terms:
             terms[tuple(_words(term))] = (topic.name, term)
         modifiers[topic.name] = {
-            **{tuple(_words(word)): ("hawkish", word) for word in topic.hawkish},
-            **{tuple(_words(word)): ("dovish", word) for word in topic.dovish},
+            **{tuple(_words(word)): ("hawkish", word, word in topic.forward) for word in topic.hawkish},
+            **{tuple(_words(word)): ("dovish", word, word in topic.forward) for word in topic.dovish},
         }
     return terms, modifiers
 
@@ -252,8 +291,9 @@ def load_lexicon(path: str | os.PathLike[str] | None = None) -> Lexicon:
 
     The file has one section per topic, with the keys ``terms``, ``hawkish``
     and ``dovish``, and two optional sections: ``[settings]`` with ``window``
-    and ``[neutral]`` with ``phrases``. Raises ``ValueError``, naming the
-    file, when the list cannot be used.
+    and ``[neutral]`` with ``phrases``. A modifier written with ``>`` after
+    it ("weigh on >") acts on what follows it only. Raises ``ValueError``,
+    naming the file, when the list cannot be used.
     """
     if path is None:
         return _bundled()
@@ -289,10 +329,13 @@ def _parse(text: str, name: str) -> Lexicon:
                 window = _whole_number(keys["window"], name)
         elif section == "neutral":
             _check_keys(keys, ("phrases",), section, name)
-            neutral = _entries(keys.get("phrases", ""))
+            neutral = _unmarked(_entries(keys.get("phrases", "")), section, name)
         else:
             _check_keys(keys, _TOPIC_KEYS, section, name)
-            topic = Topic(section, *(_entries(keys.get(key, "")) for key in _TOPIC_KEYS))
+            terms = _unmarked(_entries(keys.get("terms", "")), section, name)
+            hawkish, hawkish_forward = _marked(_entries(keys.get("hawkish", "")))
+            dovish, dovish_forward = _marked(_entries(keys.get("dovish", "")))
+            topic = Topic(section, terms, hawkish, dovish, hawkish_forward + dovish_forward)
             if not topic.terms:
                 raise ValueError(f"{name}: [{section}] has no terms")
             if not (topic.hawkish or topic.dovish):
@@ -319,6 +362,20 @@ def _check_keys(keys: dict[str, str], known: tuple[str, ...], section: str, name
     for key in keys:
         if key not in known:
             raise ValueError(f"{name}: [{section}] has an unknown key {key!r} (known: {', '.join(known)})")
+
+
+def _marked(entries: tuple[str, ...]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Modifiers without their ``>`` mark, and the ones that carried it."""
+    words = [entry.rstrip("> ") for entry in entries]
+    forward = [word for word, entry in zip(words, entries) if entry.endswith(">")]
+    return tuple(dict.fromkeys(words)), tuple(dict.fromkeys(forward))
+
+
+def _unmarked(entries: tuple[str, ...], section: str, name: str) -> tuple[str, ...]:
+    for entry in entries:
+        if entry.endswith(">"):
+            raise ValueError(f"{name}: [{section}] marks {entry!r} with '>', which only a modifier can carry")
+    return entries
 
 
 def _whole_number(value: str, name: str) -> int:

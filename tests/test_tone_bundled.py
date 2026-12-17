@@ -75,14 +75,13 @@ def test_ecb_decision_of_september_2026(recorded_pages):
     tone = ecb_tone(recorded_pages, "2026-09-10")
     assert phrases(tone) == [
         ("hawkish", "raise ... key ecb interest rates"),
-        ("hawkish", "inflation pressures ... above"),
         ("hawkish", "inflation ... above"),
         ("hawkish", "resilience ... euro area economy"),
         ("hawkish", "upside ... inflation"),
         ("dovish", "downside ... economic growth"),
         ("hawkish", "raise ... key ecb interest rates"),
     ]
-    assert tone.net == pytest.approx(5 / 7)
+    assert tone.net == pytest.approx(4 / 6)
 
 
 def test_ecb_decision_of_october_2026(recorded_pages):
@@ -184,7 +183,6 @@ def test_supply_and_demand_is_not_a_mention_of_demand():
     assert phrases(score_tone(sentence)) == [
         ("hawkish", "inflation ... elevated"),
         ("hawkish", "higher food and energy prices"),
-        ("hawkish", "higher ... price pressures"),
     ]
 
 
@@ -221,6 +219,49 @@ def test_a_condition_for_raising_rates_is_not_read_as_rising_inflation():
     assert score_tone(sentence).hits == ()
 
 
+# --- sentences that were misread until a modifier had to share a clause with its term --
+
+
+def test_a_word_is_not_borrowed_from_the_clause_before():
+    # FOMC statement of 28 January 2026. "low" used to count for the unemployment rate as well.
+    sentence = "Job gains have remained low, and the unemployment rate has shown some signs of stabilization."
+    assert phrases(score_tone(sentence)) == [("dovish", "job gains ... low")]
+
+
+def test_a_word_is_not_borrowed_from_the_phrase_that_opens_the_sentence():
+    # FOMC statement of 28 July 2021. "strong" describes the policy support.
+    sentence = (
+        "With progress on vaccinations and strong policy support, indicators of economic activity "
+        "and employment have continued to strengthen."
+    )
+    assert phrases(score_tone(sentence)) == [
+        ("hawkish", "economic activity ... strengthen"),
+        ("hawkish", "employment ... strengthen"),
+    ]
+
+
+def test_a_verb_that_acts_on_a_list_counts_for_each_item():
+    # FOMC statement of 22 March 2023.
+    sentence = (
+        "Recent developments are likely to result in tighter credit conditions for households and businesses "
+        "and to weigh on economic activity, hiring, and inflation."
+    )
+    assert phrases(score_tone(sentence)) == [
+        ("dovish", "weigh on economic activity"),
+        ("dovish", "weigh on ... hiring"),
+        ("dovish", "weigh on ... inflation"),
+    ]
+
+
+def test_between_two_modifiers_equally_near_the_one_before_the_term_counts():
+    # ECB decision of 5 June 2025. "stronger" describes the euro.
+    sentence = (
+        "The downward revisions compared with the March projections, by 0.3 percentage points for both "
+        "2025 and 2026, mainly reflect lower assumptions for energy prices and a stronger euro."
+    )
+    assert phrases(score_tone(sentence)) == [("dovish", "lower ... energy prices")]
+
+
 # --- known misreadings, kept here so that the README's list of limits stays true --
 
 
@@ -233,10 +274,13 @@ def test_a_negation_is_not_read():
     assert phrases(score_tone(sentence)) == [("dovish", "reduce ... target range")]
 
 
-def test_a_modifier_can_be_borrowed_from_the_next_clause():
-    # "above" describes inflation, not the pressures, yet it is within reach of both terms.
-    sentence = "The conflict continues to generate inflation pressures, and inflation is set to remain well above target."
+def test_the_past_is_read_like_the_present():
+    # ECB decision of 30 January 2025. The surge is over; the count sees "inflation surge".
+    sentence = (
+        "Domestic inflation remains high, mostly because wages and prices in certain sectors are still "
+        "adjusting to the past inflation surge with a substantial delay."
+    )
     assert phrases(score_tone(sentence)) == [
-        ("hawkish", "inflation pressures ... above"),
-        ("hawkish", "inflation ... above"),
+        ("hawkish", "domestic inflation ... high"),
+        ("hawkish", "inflation surge"),
     ]

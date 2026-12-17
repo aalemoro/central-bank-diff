@@ -98,18 +98,17 @@ def test_rows_carry_the_release_days_of_downloaded_statements(capsys):
     table = out.index("Tone        hawkish  dovish    net")
     assert out[table - 2 : table] == ["9 unchanged, 4 modified, 4 added, 9 removed", ""]
     assert out[table + 1 : table + 5] == [
-        "2026-09-10        6       1  +0.71",
+        "2026-09-10        5       1  +0.67",
         "2026-10-29        3       4  -0.14",
-        "change           -3      +3  -0.85",
+        "change           -2      +3  -0.81",
         "",
     ]
 
 
 def test_phrases_follow_the_order_of_the_comparison(capsys):
     out = run(capsys, "ecb", "--tone", *RECORDED)
-    assert out[out.index("change           -3      +3  -0.85") + 2 :] == [
+    assert out[out.index("change           -2      +3  -0.81") + 2 :] == [
         "- hawkish  policy rate      raise ... key ecb interest rates",
-        "- hawkish  inflation        inflation pressures ... above",
         "- hawkish  inflation        inflation ... above",
         "+ hawkish  inflation        energy prices ... rise",
         "+ hawkish  inflation risks  upside risks to the inflation outlook",
@@ -130,8 +129,8 @@ def test_a_statement_without_phrases_has_no_net_figure(capsys):
     table = out.index("Tone        hawkish  dovish    net")
     assert out[table + 1 : table + 4] == [
         "2026-07-23        0       0    n/a",
-        "2026-09-10        6       1  +0.71",
-        "change           +6      +1    n/a",
+        "2026-09-10        5       1  +0.67",
+        "change           +5      +1    n/a",
     ]
 
 
@@ -162,7 +161,7 @@ def test_json_of_downloaded_statements_gains_a_tone(capsys):
 def test_json_of_a_statement_without_phrases_has_no_net(capsys):
     result = json.loads("\n".join(run(capsys, "ecb", "2026-09-10", "--json", "--tone", *RECORDED)))
     assert result["tone"]["before"] == {"hawkish": 0, "dovish": 0, "net": None, "hits": []}
-    assert result["tone"]["change"] == {"hawkish": 6, "dovish": 1, "net": None}
+    assert result["tone"]["change"] == {"hawkish": 5, "dovish": 1, "net": None}
 
 
 # --- a word list of one's own -----------------------------------------------------

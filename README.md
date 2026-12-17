@@ -146,12 +146,11 @@ For the two ECB decisions shown above, the output then ends like this:
 9 unchanged, 4 modified, 4 added, 9 removed
 
 Tone        hawkish  dovish    net
-2026-09-10        6       1  +0.71
+2026-09-10        5       1  +0.67
 2026-10-29        3       4  -0.14
-change           -3      +3  -0.85
+change           -2      +3  -0.81
 
 - hawkish  policy rate      raise ... key ecb interest rates
-- hawkish  inflation        inflation pressures ... above
 - hawkish  inflation        inflation ... above
 + hawkish  inflation        energy prices ... rise
 + hawkish  inflation risks  upside risks to the inflation outlook
@@ -166,9 +165,9 @@ change           -3      +3  -0.85
 - hawkish  policy rate      raise ... key ecb interest rates
 ```
 
-A phrase is a term with a modifier of its topic, in the same sentence and at most seven words apart: `raise ... key ecb interest rates`, `weigh on inflation`. The `...` stands for the words between the two. A phrase is hawkish when it points to tighter policy and dovish when it points to easier policy. `net` is (hawkish - dovish) / (hawkish + dovish): +1 when every phrase is hawkish, -1 when every phrase is dovish, `n/a` when the statement has none. Under the table come the phrases themselves, in the order of the comparison and with the marks of its sentences: `-` for a phrase that only the earlier statement has, `+` for one that only the later has, no mark for one that both have.
+A phrase is a term with a modifier of its topic, in the same clause of a sentence and at most seven words apart: `raise ... key ecb interest rates`, `weigh on inflation`. The `...` stands for the words between the two. A phrase is hawkish when it points to tighter policy and dovish when it points to easier policy. `net` is (hawkish - dovish) / (hawkish + dovish): +1 when every phrase is hawkish, -1 when every phrase is dovish, `n/a` when the statement has none. Under the table come the phrases themselves, in the order of the comparison and with the marks of its sentences: `-` for a phrase that only the earlier statement has, `+` for one that only the later has, no mark for one that both have.
 
-The phrases are there to be read before the figure is trusted. Here the net figure falls from +0.71 to -0.14 because October no longer has the rise in rates or the line on inflation staying above target, and adds a passage on the energy shock whose phrases point both ways: up for inflation, down for growth. But September's six hawkish phrases include the rise in rates twice, because the release states it in its first line and again under "Key ECB interest rates", and `inflation pressures ... above` pairs a term with a word from the next clause of its sentence.
+The phrases are there to be read before the figure is trusted. Here the net figure falls from +0.67 to -0.14 because October no longer has the rise in rates or the line on inflation staying above target, and adds a passage on the energy shock whose phrases point both ways: up for inflation, down for growth. But two of September's five hawkish phrases are the same rise in rates, which the release states in its first line and again under "Key ECB interest rates".
 
 On the three recorded FOMC statements the figure says less. September, October and December 2026 each have five hawkish phrases and no dovish one, so each scores +1.00, although the Committee raised the target range in September and in December and held it in October. October's fifth phrase is the dissent of two members who "preferred to raise the target range".
 

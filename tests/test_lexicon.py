@@ -65,6 +65,16 @@ def test_a_repeated_entry_is_kept_once(tmp_path):
     assert lexicon.topics[0].hawkish == ("rise", "rising")
 
 
+def test_a_mark_after_a_modifier_makes_it_act_on_what_follows_only(tmp_path):
+    lexicon = load_lexicon(
+        write(tmp_path, "[prices]\nterms = prices\nhawkish = push up >, rise\ndovish = weigh on>, fall\n")
+    )
+    topic = lexicon.topics[0]
+    assert topic.hawkish == ("push up", "rise")
+    assert topic.dovish == ("weigh on", "fall")
+    assert topic.forward == ("push up", "weigh on")
+
+
 def test_a_missing_file_is_an_error_of_its_own(tmp_path):
     with pytest.raises(OSError):
         load_lexicon(tmp_path / "nope.ini")
@@ -103,6 +113,13 @@ def test_a_term_that_is_also_a_neutral_phrase_is_refused(tmp_path):
     message = refused(tmp_path, "[neutral]\nphrases = prices\n\n" + MINIMAL)
     assert "'prices'" in message
     assert "[neutral]" in message
+
+
+def test_the_mark_of_a_verb_is_refused_on_a_term(tmp_path):
+    message = refused(tmp_path, "[prices]\nterms = prices >\nhawkish = rise\n")
+    assert "'prices >'" in message
+    assert "only a modifier" in message
+    assert "only a modifier" in refused(tmp_path, "[neutral]\nphrases = price stability >\n\n" + MINIMAL)
 
 
 def test_a_misspelt_key_is_refused(tmp_path):

@@ -10,12 +10,14 @@ INFLATION = Topic(
     terms=("inflation", "core inflation", "energy prices"),
     hawkish=("elevated", "higher", "rise", "picked up", "drive up"),
     dovish=("eased", "lower", "weigh on"),
+    forward=("drive up", "weigh on"),
 )
 ACTIVITY = Topic(
     "activity",
     terms=("growth", "economic activity"),
     hawkish=("strong", "solid"),
     dovish=("lower", "weak", "weigh on"),
+    forward=("weigh on",),
 )
 WORDS = Lexicon(topics=(INFLATION, ACTIVITY), neutral=("productivity growth",))
 
@@ -95,6 +97,52 @@ def test_term_and_modifier_must_share_a_sentence():
     assert hits("The Committee discussed inflation. Elevated uncertainty was noted.") == []
 
 
+# --- clauses -------------------------------------------------------------------
+
+
+def test_a_comma_between_term_and_modifier_stops_the_pairing():
+    # "eased" is one word before the second term, in the clause that precedes.
+    assert hits("Energy prices eased, though inflation was discussed.") == [
+        ("dovish", "inflation", "energy prices", "eased")
+    ]
+    assert hits("Energy prices eased, though inflation remains elevated.") == [
+        ("dovish", "inflation", "energy prices", "eased"),
+        ("hawkish", "inflation", "inflation", "elevated"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Inflation was discussed, and elevated uncertainty was noted.",
+        "Inflation was discussed; elevated uncertainty was noted.",
+        "Inflation was discussed: elevated uncertainty was noted.",
+        "Inflation was discussed \u2013 elevated uncertainty was noted.",
+        "Inflation was discussed \u2014 elevated uncertainty was noted.",
+        "Inflation was discussed (elevated uncertainty was noted).",
+    ],
+)
+def test_the_marks_that_end_a_clause(sentence):
+    assert hits(sentence) == []
+
+
+def test_a_hyphen_or_a_point_inside_a_word_ends_nothing():
+    assert len(hits("Inflation in the near-term remains elevated.")) == 1
+    assert len(hits("Inflation of 2.5 percent remains elevated.")) == 1
+
+
+def test_a_verb_that_acts_on_what_follows_does_not_reach_back():
+    # Inflation is not what is weighed on here.
+    assert hits("Inflation and tariffs weigh on growth.") == [("dovish", "activity", "growth", "weigh on")]
+
+
+def test_such_a_verb_runs_down_a_list_across_its_commas():
+    assert hits("Tighter credit conditions will weigh on growth, hiring, and inflation.") == [
+        ("dovish", "activity", "growth", "weigh on"),
+        ("dovish", "inflation", "inflation", "weigh on"),
+    ]
+
+
 # --- one count per mention ----------------------------------------------------
 
 
@@ -105,13 +153,10 @@ def test_each_mention_of_a_term_counts_once_with_its_nearest_modifier():
     ]
 
 
-def test_on_a_tie_the_modifier_after_the_term_wins():
-    # "eased" and "elevated" are both one word away from the second term. The
-    # one after it is its own predicate; the one before belongs to the clause
-    # that precedes.
-    assert hits("Energy prices eased, though inflation remains elevated.") == [
-        ("dovish", "inflation", "energy prices", "eased"),
-        ("hawkish", "inflation", "inflation", "elevated"),
+def test_on_a_tie_the_modifier_before_the_term_wins():
+    # Both are two words away from "energy prices"; the one after it describes the euro.
+    assert hits("Lower assumptions for energy prices and a higher euro.") == [
+        ("dovish", "inflation", "energy prices", "lower")
     ]
 
 
