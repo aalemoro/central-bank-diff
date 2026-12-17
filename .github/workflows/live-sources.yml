@@ -35,6 +35,7 @@ jobs:
           cbdiff fomc --json > /dev/null
           cbdiff fomc --list --json > /dev/null
           cbdiff fomc --refresh > /dev/null
+          cbdiff fomc --tone
       - name: Every statement on the calendar
         run: |
           python - <<'EOF'
@@ -68,6 +69,10 @@ jobs:
           print(f"{len(meetings)} statements, {remarks} with remarks")
           sys.exit(1 if remarks else 0)
           EOF
+      # What the word list counts in each statement, beside the decision taken.
+      # The figures on the tone count in the README are read from this step.
+      - name: Tone of every statement on the calendar
+        run: python .github/scripts/tone_survey.py fomc
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
@@ -94,6 +99,9 @@ jobs:
           cbdiff ecb --json > /dev/null
           cbdiff ecb --list --json > /dev/null
           cbdiff ecb --refresh > /dev/null
+          cbdiff ecb --tone
+          cp src/cbdiff/lexicon.ini my-words.ini
+          cbdiff ecb --tone --lexicon my-words.ini
       # Five seconds between requests, as the site's robots.txt asks: a year
       # of decisions takes under a minute, all of them since 1999 about half
       # an hour.
@@ -164,6 +172,10 @@ jobs:
           print(f"{decisions} decisions since {since}, {remarks} with remarks")
           sys.exit(1 if remarks or not decisions else 0)
           EOF
+      - name: Tone of every decision since the chosen year
+        env:
+          SINCE: ${{ inputs.ecb_since }}
+        run: python .github/scripts/tone_survey.py ecb "$SINCE"
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
