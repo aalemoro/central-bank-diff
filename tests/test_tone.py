@@ -64,6 +64,13 @@ def test_a_possessive_ending_is_not_part_of_the_word():
     assert hits("Inflation’s rise was expected.") == [("hawkish", "inflation", "inflation", "rise")]
 
 
+def test_a_non_breaking_hyphen_joins_a_word_like_a_plain_one():
+    # The Federal Reserve writes "longer\u2011term" with U+2011.
+    hyphenated = Lexicon(topics=(INFLATION,), neutral=("longer-term inflation",))
+    assert hits("Longer\u2011term inflation picked up.", hyphenated) == []
+    assert hits("Longer-term inflation picked up.", hyphenated) == []
+
+
 def test_only_whole_words_match():
     # "strongly" is not "strong", and "disinflation" is not "inflation".
     assert hits("The Committee is strongly committed to growth.") == []

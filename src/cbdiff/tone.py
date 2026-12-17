@@ -33,6 +33,8 @@ _Label = TypeVar("_Label")
 # A word: letters and digits, with hyphens or slashes inside ("second-round", "1/4").
 _WORD = re.compile(r"[a-z0-9]+(?:[-/][a-z0-9]+)*")
 _POSSESSIVE = re.compile(r"['’]s\b")
+# The hyphen and the non-breaking hyphen, which the Federal Reserve uses in "longer-term".
+_HYPHENS = str.maketrans({"\u2010": "-", "\u2011": "-"})
 _SEPARATOR = re.compile(r"[,\n]")
 _TOPIC_KEYS = ("terms", "hawkish", "dovish")
 
@@ -201,7 +203,7 @@ def _pair(hit: Hit) -> tuple[str, str, str, str]:
 
 
 def _words(text: str) -> list[str]:
-    return _WORD.findall(_POSSESSIVE.sub("", text.lower()))
+    return _WORD.findall(_POSSESSIVE.sub("", text.lower().translate(_HYPHENS)))
 
 
 def _occurrences(
