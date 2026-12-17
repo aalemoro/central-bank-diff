@@ -4,5 +4,22 @@ __version__ = "0.1.0"
 
 from .diff import Change, Span, diff_statements, diff_words, similarity  # noqa: E402
 from .sentences import split_sentences  # noqa: E402
+from .tone import Hit, Lexicon, Phrase, Tone, Topic, compare_tone, load_lexicon, score_tone  # noqa: E402
 
-__all__ = ["Change", "Span", "diff_statements", "diff_words", "similarity", "split_sentences", "__version__"]
+__all__ = [
+    "Change",
+    "Hit",
+    "Lexicon",
+    "Phrase",
+    "Span",
+    "Tone",
+    "Topic",
+    "compare_tone",
+    "diff_statements",
+    "diff_words",
+    "load_lexicon",
+    "score_tone",
+    "similarity",
+    "split_sentences",
+    "__version__",
+]
