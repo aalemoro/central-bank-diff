@@ -43,16 +43,26 @@ def test_ecb_excerpt_is_how_the_output_on_the_recorded_pages_starts_and_ends(cap
     assert f"`...` stands for the {left_out} lines left out here" in README
 
 
+def test_tone_block_is_how_the_ecb_comparison_ends_on_the_recorded_pages(capsys):
+    recorded = str(ROOT / "tests" / "fixtures")
+    printed = printed_by("ecb", "--tone", "--offline", "--cache-dir", recorded, capsys=capsys).split("\n")
+    shown = shown_after("cbdiff ecb --tone").split("\n")
+    # The block starts with the last line of the comparison shown further up.
+    assert shown[0] == shown_after("cbdiff ecb").split("\n")[-1]
+    assert printed[-len(shown) :] == shown
+
+
 def test_file_example_output_is_current(capsys):
     before, after = str(ROOT / "examples" / "before.txt"), str(ROOT / "examples" / "after.txt")
     assert shown_after("cbdiff examples/before.txt examples/after.txt") == printed_by(before, after, capsys=capsys)
 
 
-def test_python_example_prints_what_the_readme_shows():
-    example = re.search(_BLOCK.format(language="python") + r"\n\n" + _BLOCK.format(language="text"), README, flags=re.DOTALL)
-    assert example is not None, "the README no longer has a Python example followed by its output"
-    code, shown = example.groups()
-    printed = io.StringIO()
-    with contextlib.redirect_stdout(printed):
-        exec(code, {})
-    assert printed.getvalue().rstrip("\n") == shown
+def test_python_examples_print_what_the_readme_shows():
+    example = _BLOCK.format(language="python") + r"\n\n" + _BLOCK.format(language="text")
+    examples = re.findall(example, README, flags=re.DOTALL)
+    assert len(examples) == 2, "the README no longer has its two Python examples, each followed by its output"
+    for code, shown in examples:
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            exec(code, {})
+        assert printed.getvalue().rstrip("\n") == shown
