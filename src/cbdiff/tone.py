@@ -13,9 +13,13 @@ The word list is this project's own.
 
 from __future__ import annotations
 
+import configparser
+import os
 import re
 from dataclasses import dataclass
 from functools import lru_cache
+from importlib import resources
+from pathlib import Path
 from typing import Literal, TypeVar
 
 from .sentences import split_sentences
@@ -26,6 +30,8 @@ _Label = TypeVar("_Label")
 # A word: letters and digits, with hyphens or slashes inside ("second-round", "1/4").
 _WORD = re.compile(r"[a-z0-9]+(?:[-/][a-z0-9]+)*")
 _POSSESSIVE = re.compile(r"['’]s\b")
+_SEPARATOR = re.compile(r"[,\n]")
+_TOPIC_KEYS = ("terms", "hawkish", "dovish")
 
 
 @dataclass(frozen=True)
@@ -91,12 +97,16 @@ class Tone:
         return (self.hawkish - self.dovish) / len(self.hits)
 
 
-def score_tone(text: str, lexicon: Lexicon) -> Tone:
-    """Count the hawkish and dovish phrases of ``text``, sentence by sentence."""
+def score_tone(text: str, lexicon: Lexicon | None = None) -> Tone:
+    """Count the hawkish and dovish phrases of ``text``, sentence by sentence.
+
+    Without a ``lexicon``, the word list that ships with cbdiff is used.
+    """
+    lexicon = lexicon or load_lexicon()
     return Tone(tuple(hit for sentence in split_sentences(text) for hit in sentence_hits(sentence, lexicon)))
 
 
-def sentence_hits(sentence: str, lexicon: Lexicon) -> tuple[Hit, ...]:
+def sentence_hits(sentence: str, lexicon: Lexicon | None = None) -> tuple[Hit, ...]:
     """The phrases counted in one sentence, in the order of their terms.
 
     Every mention of a term counts at most once: with the nearest modifier of
@@ -106,6 +116,7 @@ def sentence_hits(sentence: str, lexicon: Lexicon) -> tuple[Hit, ...]:
     of its own. One modifier can serve several terms ("weigh on inflation and
     growth").
     """
+    lexicon = lexicon or load_lexicon()
     words = _words(sentence)
     terms, modifiers = _compile(lexicon)
     found: dict[str, list[tuple[int, int, tuple[Direction, str]]]] = {}
@@ -174,3 +185,90 @@ def _compile(
             **{tuple(_words(word)): ("dovish", word) for word in topic.dovish},
         }
     return terms, modifiers
+
+
+def load_lexicon(path: str | os.PathLike[str] | None = None) -> Lexicon:
+    """Read a word list from ``path``; without a path, the one that ships with cbdiff.
+
+    The file has one section per topic, with the keys ``terms``, ``hawkish``
+    and ``dovish``, and two optional sections: ``[settings]`` with ``window``
+    and ``[neutral]`` with ``phrases``. Raises ``ValueError``, naming the
+    file, when the list cannot be used.
+    """
+    if path is None:
+        return _bundled()
+    return _parse(Path(path).read_text(encoding="utf-8"), str(path))
+
+
+@lru_cache(maxsize=1)
+def _bundled() -> Lexicon:
+    name = "lexicon.ini"
+    return _parse(resources.files(__package__).joinpath(name).read_text(encoding="utf-8"), name)
+
+
+def _parse(text: str, name: str) -> Lexicon:
+    parser = configparser.ConfigParser(
+        delimiters=("=",),
+        comment_prefixes=("#",),
+        inline_comment_prefixes=None,
+        interpolation=None,
+    )
+    try:
+        parser.read_string(text)
+    except configparser.Error as error:
+        raise ValueError(f"{name}: not a word list ({str(error).splitlines()[0]})") from None
+
+    window = Lexicon.window
+    neutral: tuple[str, ...] = ()
+    topics: list[Topic] = []
+    for section in parser.sections():
+        keys = dict(parser.items(section))
+        if section == "settings":
+            _check_keys(keys, ("window",), section, name)
+            if "window" in keys:
+                window = _whole_number(keys["window"], name)
+        elif section == "neutral":
+            _check_keys(keys, ("phrases",), section, name)
+            neutral = _entries(keys.get("phrases", ""))
+        else:
+            _check_keys(keys, _TOPIC_KEYS, section, name)
+            topic = Topic(section, *(_entries(keys.get(key, "")) for key in _TOPIC_KEYS))
+            if not topic.terms:
+                raise ValueError(f"{name}: [{section}] has no terms")
+            if not (topic.hawkish or topic.dovish):
+                raise ValueError(f"{name}: [{section}] has no modifiers")
+            for word in topic.hawkish:
+                if word in topic.dovish:
+                    raise ValueError(f"{name}: [{section}] lists {word!r} as both hawkish and dovish")
+            topics.append(topic)
+    if not topics:
+        raise ValueError(f"{name}: no topics, so there is nothing to count")
+
+    # A phrase is looked up by its words, so two spellings of the same words clash too.
+    listed: dict[tuple[str, ...], str] = {}
+    for section, phrases in [("neutral", neutral), *((topic.name, topic.terms) for topic in topics)]:
+        for phrase in phrases:
+            words = tuple(_words(phrase))
+            if words in listed:
+                raise ValueError(f"{name}: {phrase!r} is listed in [{listed[words]}] and in [{section}]")
+            listed[words] = section
+    return Lexicon(tuple(topics), neutral, window)
+
+
+def _check_keys(keys: dict[str, str], known: tuple[str, ...], section: str, name: str) -> None:
+    for key in keys:
+        if key not in known:
+            raise ValueError(f"{name}: [{section}] has an unknown key {key!r} (known: {', '.join(known)})")
+
+
+def _whole_number(value: str, name: str) -> int:
+    value = value.strip()
+    if not (value.isascii() and value.isdigit()):
+        raise ValueError(f"{name}: window must be a whole number of words, not {value!r}")
+    return int(value)
+
+
+def _entries(value: str) -> tuple[str, ...]:
+    """The entries of a list, lower case and single-spaced, each one once, in the order written."""
+    cleaned = (" ".join(entry.lower().split()) for entry in _SEPARATOR.split(value))
+    return tuple(dict.fromkeys(entry for entry in cleaned if entry))
