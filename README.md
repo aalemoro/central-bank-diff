@@ -401,3 +401,5 @@ Both workflows also write the HTML report with the commands above and read the p
 ## License
 
 MIT. Copyright (c) 2026 Alessandro Gaudio. See [LICENSE](LICENSE).
+
+Built with AI assistance.
