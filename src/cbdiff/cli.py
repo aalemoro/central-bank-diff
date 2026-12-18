@@ -3,7 +3,8 @@
 ``cbdiff BEFORE AFTER`` compares two local text files. ``cbdiff fomc`` and
 ``cbdiff ecb`` compare statements downloaded from the Federal Reserve and
 from the European Central Bank. With ``--tone`` each of them also counts the
-hawkish and dovish phrases of the two statements.
+hawkish and dovish phrases of the two statements, and with ``--html FILE``
+each writes the comparison as a web page.
 """
 
 from __future__ import annotations
@@ -21,8 +22,10 @@ from pathlib import Path
 from typing import Protocol
 
 from . import __version__, ecb, fomc
+from ._html import MONTHS
 from .diff import Change, diff_statements, diff_words
 from .fetch import FetchError, Fetcher, default_cache_dir
+from .report import Side, render_html
 from .statement import Meeting, Statement
 from .tone import Lexicon, Phrase, Tone, compare_tone, load_lexicon, tone_table
 
@@ -31,6 +34,7 @@ _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _RED, _GREEN, _RESET = "\x1b[31m", "\x1b[32m", "\x1b[0m"
 # How a phrase is marked in the list under the tone table, and its colour.
 _PHRASE_MARKS = {"unchanged": (" ", ""), "removed": ("-", _RED), "added": ("+", _GREEN)}
+_MONTH_NAMES = {number: name.capitalize() for name, number in MONTHS.items()}
 
 
 class _Calendar(Protocol):
@@ -47,6 +51,7 @@ class _Source:
 
     command: str
     site: str
+    publisher: str  # who is credited for the text
     title: str  # heads the comparison
     one: str  # a single statement, in messages
     many: str
@@ -63,6 +68,7 @@ _SOURCES = {
     "fomc": _Source(
         command="fomc",
         site="federalreserve.gov",
+        publisher="Board of Governors of the Federal Reserve System",
         title="FOMC statements",
         one="FOMC statement",
         many="statements",
@@ -77,6 +83,7 @@ _SOURCES = {
     "ecb": _Source(
         command="ecb",
         site="ecb.europa.eu",
+        publisher="European Central Bank",
         title="ECB monetary policy decisions",
         one="ECB monetary policy decision",
         many="decisions",
@@ -187,7 +194,12 @@ def _files(arguments: list[str]) -> int:
     if lexicon is not None:
         # With the tone there are two things to print, so the list gets a name.
         result = {"changes": result}
-    _report(args, changes, lexicon, ("before", "after"), result)
+    page = {
+        "title": f"{args.before.name} and {args.after.name}",
+        "before": Side(args.before.name, str(args.before)),
+        "after": Side(args.after.name, str(args.after)),
+    }
+    _report(parser, args, changes, lexicon, ("before", "after"), result, page)
     return 0
 
 
@@ -230,6 +242,8 @@ def _statements(source: _Source, arguments: list[str]) -> int:
         parser.error("--since goes with --list")
     if args.tone and args.list:
         parser.error("--tone goes with a comparison, not with --list")
+    if args.html is not None and args.list:
+        parser.error("--html goes with a comparison, not with --list")
     lexicon = _word_list(parser, args)
 
     pages = Fetcher(
@@ -267,24 +281,48 @@ def _statements(source: _Source, arguments: list[str]) -> int:
         "",
     ]
     labels = (before.date.isoformat(), after.date.isoformat())
-    _report(args, changes, lexicon, labels, result, header="\n".join(header) + "\n")
+    page = {
+        "title": f"{source.title}, {_days(before.date, after.date)}",
+        "before": Side(_day(before.date), before.url),
+        "after": Side(_day(after.date), after.url),
+        "credit": source.publisher,
+    }
+    _report(parser, args, changes, lexicon, labels, result, page, header="\n".join(header) + "\n")
     return 0
 
 
 def _report(
+    parser: argparse.ArgumentParser,
     args: argparse.Namespace,
     changes: list[Change],
     lexicon: Lexicon | None,
     labels: tuple[str, str],
     result: object,
+    page: dict[str, object],
     *,
     header: str = "",
 ) -> None:
-    """Print a comparison as text or as JSON, followed by its tone when a word list is given.
+    """Print a comparison as text or as JSON, or write it as a page, with its tone when a word list is given.
 
-    ``result`` is the JSON form of the comparison; ``labels`` name the two
-    statements in the tone table.
+    ``result`` is the JSON form of the comparison and ``labels`` name the two
+    statements in the printed tone table. ``page`` holds what the HTML report
+    needs besides: its title, the two texts and whom to credit.
     """
+    if args.html is not None:
+        html = render_html(
+            changes,
+            threshold=args.threshold,
+            lexicon=lexicon,
+            word_list=None if args.lexicon is None else str(args.lexicon),
+            **page,
+        )
+        try:
+            # The same bytes on every system: UTF-8, as the page declares, and Unix line ends.
+            args.html.write_text(html, encoding="utf-8", newline="\n")
+        except OSError as error:
+            parser.exit(2, f"cbdiff: {error}\n")
+        _emit(f"wrote {args.html}")
+        return
     tone = compare_tone(changes, lexicon) if lexicon is not None else None
     if args.json:
         if tone is not None:
@@ -299,7 +337,14 @@ def _report(
 
 
 def _add_diff_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--json", action="store_true", help="print the result as JSON")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="print the result as JSON")
+    output.add_argument(
+        "--html",
+        type=Path,
+        metavar="FILE",
+        help="write the comparison to FILE as a web page that needs nothing else, and print only where it is",
+    )
     parser.add_argument(
         "--threshold",
         type=float,
@@ -348,6 +393,20 @@ def _date(text: str) -> dt.date:
         return dt.date.fromisoformat(text)
     except ValueError:
         raise argparse.ArgumentTypeError(f"not a date: {text!r} (use YYYY-MM-DD)") from None
+
+
+def _day(date: dt.date) -> str:
+    """A day as the report writes it: 9 December 2026."""
+    return f"{date.day} {_MONTH_NAMES[date.month]} {date.year}"
+
+
+def _days(earlier: dt.date, later: dt.date) -> str:
+    """Two days, leaving out of the first what it shares with the second."""
+    if earlier.year != later.year:
+        return f"{_day(earlier)} to {_day(later)}"
+    if earlier.month != later.month:
+        return f"{earlier.day} {_MONTH_NAMES[earlier.month]} to {_day(later)}"
+    return f"{earlier.day} to {_day(later)}"
 
 
 def _listed(source: _Source, calendar: _Calendar, since: int | None) -> list[Meeting]:
