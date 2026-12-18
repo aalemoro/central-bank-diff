@@ -4,14 +4,17 @@ Run by the workflows after the commands of the README:
 
     python .github/scripts/check_report.py fomc.html ecb.html
 
-For each page it prints the title, the number of sentences and the size. It
-fails when a page is not a complete document, closes an element out of
-order, has no sentences, holds an element or an attribute that would make
-the browser fetch something, or has a link in its map that leads nowhere.
+For each page it prints the title, the number of sentences, the size and the
+start of the SHA-256 of the file, which is the same wherever the same
+comparison is written. It fails when a page is not a complete document,
+closes an element out of order, has no sentences, holds an element or an
+attribute that would make the browser fetch something, or has a link in its
+map that leads nowhere.
 """
 
 from __future__ import annotations
 
+import hashlib
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -98,7 +101,7 @@ def check(path: Path) -> list[str]:
     if not problems:
         print(
             f"{path}: {page.title.strip()!r}, {page.sentences} sentences, {len(data)} bytes, "
-            f"{page.links_out} links out, nothing loaded"
+            f"sha256 {hashlib.sha256(data).hexdigest()[:16]}, {page.links_out} links out, nothing loaded"
         )
     return problems
 
