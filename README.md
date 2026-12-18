@@ -221,7 +221,7 @@ cbdiff ecb --tone --offline --cache-dir tests/fixtures --html ecb.html
 - **The tone**, with `--tone`: the table of the count, and beside each sentence the phrases that were counted in it, each followed by its topic in brackets. `−` marks a phrase that only the earlier statement has, `+` one that only the later has.
 - **The foot of the page** gives the addresses of both press releases, names the central bank as the source, repeats the threshold that was used and says how to read the page.
 
-The page uses the fonts of the reader's system and follows its light or dark setting; it has a layout for narrow screens and one for paper. It carries no date, so the same comparison gives the same file again.
+The page uses the fonts of the reader's system and follows its light or dark setting; it has a layout for narrow screens and one for paper. It carries no date, so the same comparison gives the same file again, byte for byte: CI writes the page on Linux and on Windows, under Python 3.10 and 3.12, and prints the same digest for it each time.
 
 The two pictures, one for each setting, were taken by [`docs/screenshots.py`](docs/screenshots.py) in Chromium on Linux, where the fonts of the page are TeX Gyre Pagella and Fira Sans. They show the page as the browser draws it.
 
