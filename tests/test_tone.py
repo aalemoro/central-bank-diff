@@ -3,7 +3,7 @@
 import pytest
 
 from cbdiff import diff_statements
-from cbdiff.tone import Lexicon, Topic, compare_tone, score_tone
+from cbdiff.tone import Lexicon, Topic, compare_tone, score_tone, tone_table
 
 INFLATION = Topic(
     "inflation",
@@ -232,6 +232,41 @@ def test_net_tone_is_undefined_without_hits():
     assert tone.hits == ()
     assert (tone.hawkish, tone.dovish) == (0, 0)
     assert tone.net is None
+
+
+# --- the figures as printed ------------------------------------------------------
+
+
+def test_the_table_has_a_row_for_each_statement_and_one_for_the_change():
+    before = score_tone("Inflation remains elevated. Growth is weak. Energy prices picked up.", WORDS)
+    after = score_tone("Inflation has eased. Growth is weak.", WORDS)
+    assert tone_table(("September", "October"), before, after) == [
+        ("September", "2", "1", "+0.33"),
+        ("October", "0", "2", "-1.00"),
+        ("change", "-2", "+1", "-1.33"),
+    ]
+
+
+def test_the_change_in_net_is_the_difference_of_the_figures_as_printed():
+    # 1/3 and 2/3 print as +0.33 and +0.67, so the change is +0.34, though the exact difference rounds to +0.33.
+    third = score_tone("Inflation remains elevated. Growth is weak. Energy prices picked up.", WORDS)
+    two_thirds = score_tone(
+        "Inflation remains elevated. Energy prices picked up. Higher inflation is expected. "
+        "Growth is strong. Economic activity is solid. Growth is weak.",
+        WORDS,
+    )
+    assert (two_thirds.hawkish, two_thirds.dovish) == (5, 1)
+    assert [row[3] for row in tone_table(("a", "b"), third, two_thirds)] == ["+0.33", "+0.67", "+0.34"]
+
+
+def test_a_statement_without_phrases_leaves_the_table_without_net_figures():
+    nothing = score_tone("The Committee met today.", WORDS)
+    hawkish = score_tone("Inflation remains elevated.", WORDS)
+    assert tone_table(("a", "b"), nothing, hawkish) == [
+        ("a", "0", "0", "n/a"),
+        ("b", "1", "0", "+1.00"),
+        ("change", "+1", "0", "n/a"),
+    ]
 
 
 # --- two statements --------------------------------------------------------------

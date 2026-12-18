@@ -168,6 +168,32 @@ def compare_tone(changes: Iterable[Change], lexicon: Lexicon | None = None) -> t
     return Tone(tuple(earlier)), Tone(tuple(later)), phrases
 
 
+def tone_table(labels: tuple[str, str], before: Tone, after: Tone) -> list[tuple[str, str, str, str]]:
+    """The figures of two statements as they are printed: label, hawkish, dovish, net.
+
+    One row per statement, then the change from the first to the second. A
+    net figure has two decimals and a sign, and is ``n/a`` for a statement
+    without phrases. The change in ``net`` is the difference of the two
+    figures as printed, so that the table adds up.
+    """
+    rows = [(label, str(tone.hawkish), str(tone.dovish), _net(tone.net)) for label, tone in zip(labels, (before, after))]
+    change = "n/a"
+    if before.net is not None and after.net is not None:
+        change = _net(round(after.net, 2) - round(before.net, 2))
+    rows.append(("change", _signed(after.hawkish - before.hawkish), _signed(after.dovish - before.dovish), change))
+    return rows
+
+
+def _net(value: float | None) -> str:
+    if value is None:
+        return "n/a"
+    return "0.00" if abs(value) < 0.005 else f"{value:+.2f}"
+
+
+def _signed(count: int) -> str:
+    return f"{count:+d}" if count else "0"
+
+
 def sentence_hits(sentence: str, lexicon: Lexicon | None = None) -> tuple[Hit, ...]:
     """The phrases counted in one sentence, in the order of their terms.
 

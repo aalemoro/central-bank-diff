@@ -24,7 +24,7 @@ from . import __version__, ecb, fomc
 from .diff import Change, diff_statements, diff_words
 from .fetch import FetchError, Fetcher, default_cache_dir
 from .statement import Meeting, Statement
-from .tone import Lexicon, Phrase, Tone, compare_tone, load_lexicon
+from .tone import Lexicon, Phrase, Tone, compare_tone, load_lexicon, tone_table
 
 _KINDS = ("unchanged", "modified", "added", "removed")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -139,20 +139,8 @@ def render_tone(
     ``-`` for one that only the earlier statement has, ``+`` for one that
     only the later has. With ``color`` those are also painted red and green.
     """
-    width = max(map(len, ("Tone", "change", *labels)))
-    rows = [("Tone", "hawkish", "dovish", "net")]
-    rows += [
-        (label, str(tone.hawkish), str(tone.dovish), _net(tone.net))
-        for label, tone in zip(labels, (before, after))
-    ]
-    rows.append(
-        (
-            "change",
-            _signed(after.hawkish - before.hawkish),
-            _signed(after.dovish - before.dovish),
-            _net_change(before.net, after.net),
-        )
-    )
+    rows = [("Tone", "hawkish", "dovish", "net"), *tone_table(labels, before, after)]
+    width = max(len(label) for label, *_ in rows)
     lines = [f"{label:<{width}}{hawkish:>9}{dovish:>8}{net:>7}" for label, hawkish, dovish, net in rows]
     if phrases:
         lines.append("")
@@ -488,23 +476,6 @@ def _one_tone_as_json(tone: Tone) -> dict[str, object]:
         "net": tone.net,
         "hits": [asdict(hit) for hit in tone.hits],
     }
-
-
-def _net(value: float | None) -> str:
-    if value is None:
-        return "n/a"
-    return "0.00" if abs(value) < 0.005 else f"{value:+.2f}"
-
-
-def _net_change(before: float | None, after: float | None) -> str:
-    if before is None or after is None:
-        return "n/a"
-    # The difference of the two figures as printed, so that the table adds up.
-    return _net(round(after, 2) - round(before, 2))
-
-
-def _signed(count: int) -> str:
-    return f"{count:+d}" if count else "0"
 
 
 def _describe(meeting: Meeting) -> dict[str, str]:
