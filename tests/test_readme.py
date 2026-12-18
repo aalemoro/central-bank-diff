@@ -57,6 +57,20 @@ def test_file_example_output_is_current(capsys):
     assert shown_after("cbdiff examples/before.txt examples/after.txt") == printed_by(before, after, capsys=capsys)
 
 
+def test_html_report_is_written_where_the_readme_says_and_announced_as_it_shows(capsys, tmp_path, monkeypatch):
+    recorded = str(ROOT / "tests" / "fixtures")
+    monkeypatch.chdir(tmp_path)
+    printed = printed_by("fomc", "--offline", "--cache-dir", recorded, "--html", "fomc.html", capsys=capsys)
+    assert shown_after("cbdiff fomc --html fomc.html") == printed
+    assert (tmp_path / "fomc.html").read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
+
+
+def test_the_pictures_of_the_report_are_in_the_repository():
+    pictures = re.findall(r'(?:srcset|src)="(docs/[^"]+)"', README)
+    assert sorted(pictures) == ["docs/logo.svg", "docs/report-dark.png", "docs/report-light.png"]
+    assert all((ROOT / picture).is_file() for picture in pictures)
+
+
 def test_python_examples_print_what_the_readme_shows():
     example = _BLOCK.format(language="python") + r"\n\n" + _BLOCK.format(language="text")
     examples = re.findall(example, README, flags=re.DOTALL)

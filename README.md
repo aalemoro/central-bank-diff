@@ -4,7 +4,7 @@
 
 What changed between one central-bank policy statement and the next.
 
-Markets read FOMC and ECB statements against the previous one: a sentence dropped, a qualifier softened, a new line on risks. `cbdiff` makes that comparison explicit. It downloads the statements from the central bank's own site, aligns them sentence by sentence, labels each sentence as unchanged, modified, added or removed, and marks the words that changed inside a modified sentence. On request it also counts the hawkish and dovish phrases of each statement, from a word list that anyone can read and replace.
+Markets read FOMC and ECB statements against the previous one: a sentence dropped, a qualifier softened, a new line on risks. `cbdiff` makes that comparison explicit. It downloads the statements from the central bank's own site, aligns them sentence by sentence, labels each sentence as unchanged, modified, added or removed, and marks the words that changed inside a modified sentence. On request it also counts the hawkish and dovish phrases of each statement, from a word list that anyone can read and replace, and it can write the comparison as a single web page to keep, send or print.
 
 For research and education. Not investment advice.
 
@@ -22,7 +22,9 @@ Tested in CI on Linux with Python 3.10 and 3.12 and on Windows with Python 3.12 
 
 The tone count (`--tone`) is new and crude: it counts phrases from a hand-written word list and misreads some sentences, as set out under [Limits of the tone count](#limits-of-the-tone-count).
 
-Still to come: an HTML report and a timeline across meetings. See [ROADMAP.md](ROADMAP.md).
+The HTML report (`--html`) is new as well and has been looked at in one browser only: see [Limits of the HTML report](#limits-of-the-html-report).
+
+Still to come: a timeline of how much each statement changed. See [ROADMAP.md](ROADMAP.md).
 
 ## Install
 
@@ -185,6 +187,44 @@ cp src/cbdiff/lexicon.ini my-words.ini
 cbdiff ecb --tone --lexicon my-words.ini
 ```
 
+## HTML report
+
+With `--html FILE`, the comparison is written to a file as a web page instead of being printed:
+
+```bash
+cbdiff fomc --html fomc.html
+```
+
+```text
+wrote fomc.html
+```
+
+Open the file in a browser. It is a single file: its styles are inside it, it runs no script and it loads nothing, so it can be kept, sent to someone or printed as it is. With `--tone`, the count goes into the page too:
+
+```bash
+cbdiff ecb --tone --html ecb.html
+```
+
+The picture shows the top of that page for the two ECB decisions recorded in this repository, as written by this command:
+
+```bash
+cbdiff ecb --tone --offline --cache-dir tests/fixtures --html ecb.html
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/report-dark.png">
+  <img src="docs/report-light.png" alt="The report on the ECB decisions of 10 September and 29 October 2026. At the top, a map of both statements as two rows of bars. Below it the tone table, then the first sentences: words that went are struck through in red, words that came are underlined in green, and the phrases counted in each sentence stand in the margin.">
+</picture>
+
+- **The map** at the top draws both statements word by word: the earlier one in the upper row and the later one in the lower, a column for each sentence, its width following the number of words. Grey is wording that both statements have, red is wording that went and green is wording that came; a gap means that the other statement has words there. A click on a column leads to its sentence.
+- **The sentences** follow in order. Words that went are struck through and words that came are underlined, so the two can be told apart without colour and on a black-and-white printer. A modified sentence carries both marks in one line of text. `modified`, `removed` and `added` stand in the margin, and unchanged sentences are set in grey.
+- **The tone**, with `--tone`: the table of the count, and beside each sentence the phrases that were counted in it, each followed by its topic in brackets. `−` marks a phrase that only the earlier statement has, `+` one that only the later has.
+- **The foot of the page** gives the addresses of both press releases, names the central bank as the source, repeats the threshold that was used and says how to read the page.
+
+The page uses the fonts of the reader's system and follows its light or dark setting; it has a layout for narrow screens and one for paper. It carries no date, so the same comparison gives the same file again.
+
+The two pictures, one for each setting, were taken by [`docs/screenshots.py`](docs/screenshots.py) in Chromium on Linux, where the fonts of the page are TeX Gyre Pagella and Fira Sans. They show the page as the browser draws it.
+
 ## Commands
 
 | Command | What it does |
@@ -205,6 +245,7 @@ cbdiff ecb --tone --lexicon my-words.ini
 | Option | What it does |
 | --- | --- |
 | `--json` | Print the result as JSON instead of text |
+| `--html FILE` | Write the comparison to `FILE` as a web page and print only `wrote FILE`. Not together with `--json` or `--list`. See [HTML report](#html-report) |
 | `--threshold 0.75` | Require more overlap before two sentences count as one modified sentence (default `0.6`) |
 | `--color always` | Use red and green even when the output is not a terminal. `never` turns colour off; the default, `auto`, uses it on a terminal unless `NO_COLOR` is set or `TERM` is `dumb` |
 | `--tone` | After the comparison, count the hawkish and dovish phrases of both statements and list them. See [Tone](#tone) |
@@ -257,6 +298,8 @@ dovish | unemployment | unemployment rate ... moved up
 
 `compare_tone(diff_statements(before, after))` returns the tone of both statements and the phrases marked as unchanged, removed or added; `load_lexicon("my-words.ini")` reads a word list to pass to either function.
 
+`render_html(diff_statements(before, after), title="Two drafts", before=Side("first"), after=Side("second"))` returns the HTML report as a string. `Side` takes the name of a text and, optionally, its address; `lexicon=load_lexicon()` adds the tone to the page.
+
 ## How it works
 
 1. **Calendar.** *FOMC:* the Federal Reserve's [meeting calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) lists the meetings of recent years. For each meeting that has a statement, the link labelled "HTML" under "Statement" leads to the statement's page, and its file name carries the release day. *ECB:* the page of [monetary policy decisions](https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html) loads one list per year. `cbdiff` reads only the lists it needs, starting with the latest year, and keeps the entries titled "Monetary policy decisions", each with the date the list gives it.
@@ -266,6 +309,7 @@ dovish | unemployment | unemployment rate ... moved up
 5. **Rewritten passages.** Between anchors, sentences are paired by word-level similarity: twice the number of matching words over the number of words in both sentences, case ignored (the `ratio()` of Python's `difflib.SequenceMatcher`). Among all order-preserving pairings above the threshold, the one with the highest total similarity wins. Paired sentences are reported as modified, the rest as removed or added.
 6. **Words.** The two versions of a modified sentence go through the same matcher once more, this time with the words as written: a word is whatever stands between two spaces, punctuation and capitals included. The matcher finds the longest run of words that both versions share, then repeats the search on each side of it; what is left over is marked as removed or added.
 7. **Tone**, with `--tone`. The word list groups *terms* (inflation, economic activity, the unemployment rate, the target range) into topics and gives each topic its hawkish and its dovish *modifiers* (elevated, strong, raise; eased, weak, lower). A phrase is counted when a term and a modifier of its topic stand in the same clause of a sentence, with no comma, semicolon, colon, dash or bracket between them and at most seven words apart. Verbs that act on what follows them, such as "weigh on" and "drive up", count only for a term that comes after them, and they alone may cross a comma: "weigh on economic activity, hiring, and inflation" is three phrases. Each mention of a term counts once, with its nearest modifier, and on a tie with the one before it. Where two terms overlap, the longer one is the mention ("wage growth" is not also "growth"), and a short list of neutral phrases hides the term inside them ("inflation objective", "maximum employment", "productivity growth"). Words are matched whole and without stemming: "strong" does not match "strongly". The net figure is (hawkish - dovish) / (hawkish + dovish). Counting term-modifier pairs up to seven words apart in a sentence, and this net figure up to a constant, come from Apel, Blix Grimaldi and Hull (2022); the word list, the topics on risks and on the policy rate, the rule on clauses and the rules for overlaps and ties are this project's, as described under [Related work](#related-work).
+8. **Page**, with `--html`. The page is built from the same list of sentences and the same runs of words as the printed comparison. In its map every run of words is a bar whose share of the width is its number of words. Inside a modified sentence the words that both versions share stand one above the other; where words were replaced, the shorter side ends in a gap. Everything that comes from outside, the text of the statements included, is escaped before it is written, and only an address that starts with `http://` or `https://` becomes a link.
 
 Reading the `before` values in order gives back the earlier statement, and the `after` values give back the later one, so nothing is dropped or reordered.
 
@@ -308,6 +352,15 @@ The `Live sources` workflow prints the count for every statement it parses, besi
 
 The last column leaves out the phrases on the policy rate, because a decision to raise is itself a hawkish phrase and would be compared with itself. One of the nine ECB releases that held rates has no phrase and no figure; the mean is over the other eight. These figures describe the word list and the counting rules on texts they were corrected against. They are not a test on new data, and the groups are small. For the FOMC the mean is clearly lower in the statements that lowered rates, and only a little higher in those that raised them than in those that held. For the ECB the count does not line up with the decisions: without the policy rate, the four releases that lowered rates average +0.11, against +0.33 for those that held and +0.25 for the two that raised.
 
+### Limits of the HTML report
+
+- **Looked at in one browser.** Chromium 158, at 1280 and 390 pixels wide, in the light and the dark setting, and printed to PDF on A4. Safari and Firefox have not been tried.
+- **Static.** The page runs no script: nothing can be folded or filtered, and the two statements cannot be set side by side.
+- **Sentences, not paragraphs.** The page lists sentences, as the command prints them. Where the statement began a new paragraph is not shown, and a heading looks like a short sentence.
+- **Phrases stand beside the sentence, not in it.** The page does not mark which words of the sentence a counted phrase is made of.
+- **Fonts differ by system.** The page asks for fonts that come with macOS, Windows and common Linux systems and otherwise takes the browser's own, so line breaks and the look of the page change from one machine to another.
+- **The map counts words.** A long word and a short one are drawn alike, and for a long statement on a narrow screen the bar of a single word becomes too thin to see.
+
 ## Data sources and terms
 
 | Source | Used for | Terms |
@@ -315,7 +368,7 @@ The last column leaves out the phrases on the policy rate, because a decision to
 | [FOMC meeting calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) and statement press releases, Board of Governors of the Federal Reserve System | Release days, statement text | Information on the Board's website is in the public domain unless otherwise indicated, and the Board asks to be cited as the source ([disclaimer](https://www.federalreserve.gov/disclaimer.htm)) |
 | [Monetary policy decisions](https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html) and their press releases, European Central Bank | Release days, text of the decisions | Free use of information from the ECB's website is allowed on the conditions of its [disclaimer and copyright](https://www.ecb.europa.eu/home/disclaimer/html/index.en.html) page: reproduced information must appear accurately, and the ECB must be cited as the source. Each press release adds that "reproduction is permitted provided that the source is acknowledged" |
 
-Statements are downloaded when the tool runs and stay in the local cache. The repository itself holds ten recorded pages in [`tests/fixtures`](tests/fixtures), four from the Federal Reserve and six from the ECB, used by the test suite. The tests of the word list also quote five sentences from FOMC statements of 2021, 2022 and 2024, each with the day of its statement.
+Statements are downloaded when the tool runs and stay in the local cache. A page written with `--html` names the central bank as the source and links both press releases. The repository itself holds ten recorded pages in [`tests/fixtures`](tests/fixtures), four from the Federal Reserve and six from the ECB, used by the test suite. The tests of the word list also quote five sentences from FOMC statements of 2021, 2022 and 2024, each with the day of its statement.
 
 ## Related work
 
@@ -340,6 +393,8 @@ pytest
 ```
 
 The tests need no network: they run on the recorded pages. The `Live sources` workflow, started by hand, runs the commands above against federalreserve.gov and ecb.europa.eu, then parses every statement on the Federal Reserve's calendar and every ECB decision since a chosen year. All the ECB decisions since 1999 take about half an hour, at five seconds a page. Its last step prints the tone count of each of these statements and every phrase behind it with a sentence it was found in: the place to look before and after changing the word list.
+
+Both workflows also write the HTML report with the commands above and read the page back with `.github/scripts/check_report.py`: it has to be a whole document that holds every sentence and nothing a browser would fetch. `Live sources` keeps the two reports as artifacts of the run. The pictures in this README are taken again with `docs/screenshots.py` whenever the look of the page changes; the script needs Playwright, which `cbdiff` itself does not use.
 
 ## License
 
