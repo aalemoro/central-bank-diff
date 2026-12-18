@@ -9,3 +9,7 @@ dist/
 .cache/
 out/
 .DS_Store
+# Written by the commands of the README
+/fomc.html
+/ecb.html
+/my-words.ini
