@@ -10,7 +10,8 @@
 - [x] Tone measure per statement from a documented, inspectable word list, and its change between meetings
 - [x] Tone: keep a modifier in the clause of its term, and a verb that acts on what follows it on that side, so that words are not borrowed from the next clause; measured on the survey of the `Live sources` workflow
 - [ ] Tone: negation ("does not expect it will be appropriate to reduce"), tense ("the past inflation surge") and who is speaking (a dissent)
-- [ ] Single-file HTML report for a pair of statements
+- [x] Single-file HTML report for a pair of statements (`--html FILE`): a map of both statements, word-level marks, the tone beside the sentences, layouts for narrow screens and for paper
+- [ ] HTML report: a look in Safari and Firefox, the paragraphs of the statement, and the counted phrases marked inside their sentence
 - [ ] Timeline across meetings: how much of each statement was new, set against the similarity figures in Acosta and Meade (2015)
 - [ ] FOMC statements before 2021, from the Federal Reserve's historical pages
 - [ ] ECB monetary policy statements read at the press conference, which are pages of their own
