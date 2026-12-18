@@ -339,18 +339,20 @@ Downloaded pages are stored exactly as received under `~/.cache/cbdiff/<host>/<p
 - **The word list is one person's judgement.** It was written by hand and then corrected against the statements it is used on, sentence by sentence, as the comments in the file and the tests record. It has not been checked against human coding or against market reactions. Another list gives other figures, which is why the list is a file and not code.
 - **Not a published index.** The figures cannot be set beside those of Apel, Blix Grimaldi and Hull, who score minutes and transcripts from 1993 to 2012 with their own dictionary, nor compared between the Federal Reserve and the ECB, whose releases differ in length and form.
 
-The `Live sources` workflow prints the count for every statement it parses, beside the decision read from the statement. On 17 December 2026 this gave:
+The `Live sources` workflow prints the count for every statement it parses, beside the decision read from the statement. On 18 December 2026 this gave:
 
 | Statements | Decision | Number | Mean net | Mean net without the policy rate |
 | --- | --- | --- | --- | --- |
 | FOMC, January 2021 to December 2026 | raise | 13 | +0.62 | +0.51 |
 | | hold | 29 | +0.29 | +0.37 |
 | | lower | 6 | -0.67 | -0.54 |
-| ECB, January 2025 to October 2026 | raise | 2 | +0.50 | +0.25 |
+| ECB, January 2025 to December 2026 | raise | 3 | +0.60 | +0.42 |
 | | hold | 9 | +0.33 | +0.33 |
 | | lower | 4 | -0.25 | +0.11 |
 
-The last column leaves out the phrases on the policy rate, because a decision to raise is itself a hawkish phrase and would be compared with itself. One of the nine ECB releases that held rates has no phrase and no figure; the mean is over the other eight. These figures describe the word list and the counting rules on texts they were corrected against. They are not a test on new data, and the groups are small. For the FOMC the mean is clearly lower in the statements that lowered rates, and only a little higher in those that raised them than in those that held. For the ECB the count does not line up with the decisions: without the policy rate, the four releases that lowered rates average +0.11, against +0.33 for those that held and +0.25 for the two that raised.
+The last column leaves out the phrases on the policy rate, because a decision to raise is itself a hawkish phrase and would be compared with itself. One of the nine ECB releases that held rates has no phrase and no figure; the mean is over the other eight. These figures describe the word list and the counting rules on texts they were corrected against, with the one exception set out below. They are not a test on new data, and the groups are small. For the FOMC the mean is clearly lower in the statements that lowered rates, and only a little higher in those that raised them than in those that held. For the ECB the three groups come in the expected order but lie close together: without the policy rate, the four releases that lowered rates average +0.11, against +0.33 for those that held and +0.42 for the three that raised.
+
+The exception is the ECB's decision of 17 December 2026, a rise of 25 basis points, which was published a few hours after the word list and the counting rules were last changed: it is the only text in the table that they were not corrected against. It counts nine hawkish phrases and one dovish, a net figure of +0.80, or +0.75 without its two phrases on the policy rate; the release of 29 October, which held rates, counts -0.14. One of the nine is borrowed: in "the pass-through from higher energy prices to broader inflation", the word "higher" is counted with energy prices and again with inflation. One release is an example, not a test.
 
 ### Limits of the HTML report
 
