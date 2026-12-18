@@ -36,6 +36,9 @@ jobs:
           cbdiff fomc --list --json > /dev/null
           cbdiff fomc --refresh > /dev/null
           cbdiff fomc --tone
+          cbdiff fomc --html fomc.html
+      - name: The page written by --html
+        run: python .github/scripts/check_report.py fomc.html
       - name: Every statement on the calendar
         run: |
           python - <<'EOF'
@@ -79,6 +82,14 @@ jobs:
           name: pages-fomc
           path: ~/.cache/cbdiff
           retention-days: 7
+      # The report on the two latest statements, to download from the run's page.
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: report-fomc
+          path: fomc.html
+          if-no-files-found: ignore
+          retention-days: 7
 
   ecb:
     runs-on: ubuntu-latest
@@ -102,6 +113,9 @@ jobs:
           cbdiff ecb --tone
           cp src/cbdiff/lexicon.ini my-words.ini
           cbdiff ecb --tone --lexicon my-words.ini
+          cbdiff ecb --tone --html ecb.html
+      - name: The page written by --html
+        run: python .github/scripts/check_report.py ecb.html
       # Five seconds between requests, as the site's robots.txt asks: a year
       # of decisions takes under a minute, all of them since 1999 about half
       # an hour.
@@ -181,4 +195,12 @@ jobs:
         with:
           name: pages-ecb
           path: ~/.cache/cbdiff
+          retention-days: 7
+      # The report on the two latest decisions, with their tone.
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: report-ecb
+          path: ecb.html
+          if-no-files-found: ignore
           retention-days: 7
