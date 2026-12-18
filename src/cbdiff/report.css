@@ -1,0 +1,480 @@
+/* The report of cbdiff. Two voices: the statements are set in a serif, what
+   cbdiff says about them in a sans. Two colours carry meaning, and each has
+   a second sign beside it: what went is also struck through, what came is
+   also underlined; in the map, what went is drawn only in the upper lane and
+   what came only in the lower, both darker than what was kept. Fonts come
+   from the reader's system; nothing is loaded. */
+
+:root {
+  color-scheme: light dark;
+  --paper: #ffffff;
+  --ink: #14212b;
+  --muted: #55636e;
+  --line: #d9dfe3;
+  --wash: #f1f4f5;
+  --kept: #b7c2c9;
+  --gone: #ad3d27;
+  --gone-fill: #c8553a;
+  --gone-wash: #fbece7;
+  --came: #1a7460;
+  --came-fill: #34957b;
+  --came-wash: #e4f4ee;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "TeX Gyre Pagella", "URW Palladio L", P052, Georgia, serif;
+  --sans: "Avenir Next", Seravek, "Fira Sans", "Segoe UI", Ubuntu, Cantarell, "DejaVu Sans", sans-serif;
+  --gutter: 6.5rem;
+  --measure: 37rem;
+  --notes: 0rem;
+  --between: 0rem;
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14212b;
+    --ink: #f1ede4;
+    --muted: #a5b3bd;
+    --line: #2f414e;
+    --wash: #1d2e3a;
+    --kept: #53687a;
+    --gone: #f2a48f;
+    --gone-fill: #d4674a;
+    --gone-wash: #3b2b2b;
+    --came: #88d6bf;
+    --came-fill: #58b39a;
+    --came-wash: #1c3a37;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  max-width: calc(var(--gutter) + var(--measure) + var(--between) + var(--notes) + 4rem);
+  margin: 0 auto;
+  padding: 3.5rem 2rem 4.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 0.875rem/1.5 var(--sans);
+}
+
+body.with-tone {
+  --notes: 19rem;
+  --between: 2.5rem;
+}
+
+header,
+.tone,
+footer {
+  margin-left: var(--gutter);
+}
+
+h1 {
+  margin: 0 0 2rem;
+  font: 600 1.75rem/1.2 var(--sans);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+h2 {
+  margin: 0 0 0.5rem;
+  font: 600 0.875rem/1.5 var(--sans);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* --- the map: both statements as two lanes of bars ------------------------- */
+
+.map {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 1.25rem;
+}
+
+.side {
+  grid-column: 1;
+  max-width: 14rem;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ribbon {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  gap: 2px;
+}
+
+.col {
+  display: block;
+  flex: 1 0 0;
+  min-width: 0;
+}
+
+.lane {
+  display: flex;
+  align-items: center;
+  height: 1.5rem;
+}
+
+.lane i {
+  flex: 1 0 0;
+  min-width: 0;
+  height: 0.625rem;
+}
+
+.lane .kept {
+  background: var(--kept);
+}
+
+.lane .gone {
+  background: var(--gone-fill);
+}
+
+.lane .came {
+  background: var(--came-fill);
+}
+
+.col:hover .kept {
+  background: var(--muted);
+}
+
+.counts {
+  margin-top: 1rem;
+}
+
+.key {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.key span {
+  margin-right: 1rem;
+}
+
+.gone,
+del {
+  color: var(--gone);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.came,
+ins {
+  color: var(--came);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+/* --- tone ------------------------------------------------------------------ */
+
+.tone {
+  margin-top: 2.75rem;
+}
+
+table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 0.3rem 0 0.3rem 2.25rem;
+  font-weight: 400;
+  text-align: right;
+}
+
+thead td,
+thead th {
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+
+tbody th {
+  padding-left: 0;
+  text-align: left;
+}
+
+.change > * {
+  border-top: 1px solid var(--line);
+}
+
+.tone p {
+  max-width: var(--measure);
+  margin-top: 0.875rem;
+  color: var(--muted);
+}
+
+/* --- the sentences --------------------------------------------------------- */
+
+.comparison {
+  margin: 2.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, var(--measure)) minmax(0, var(--notes));
+  column-gap: 0;
+  padding: 0.4rem 0;
+  scroll-margin-top: 1.5rem;
+}
+
+.row:target {
+  background: var(--wash);
+  outline: 0.5rem solid var(--wash);
+}
+
+.kind {
+  grid-column: 1;
+  padding-right: 1.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.7rem;
+  text-align: right;
+}
+
+.removed .kind {
+  color: var(--gone);
+}
+
+.added .kind {
+  color: var(--came);
+}
+
+.sentence {
+  grid-column: 2;
+  font: 1.0625rem/1.7rem var(--serif);
+}
+
+.unchanged .sentence {
+  color: var(--muted);
+}
+
+/* A whole sentence that went or came: the line stays, lighter, so that the
+   words can still be read. */
+.removed del,
+.added ins {
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+
+.modified del,
+.modified ins {
+  padding: 0.05em 0.15em;
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.modified del {
+  background: var(--gone-wash);
+}
+
+.modified ins {
+  background: var(--came-wash);
+}
+
+.phrases {
+  grid-column: 3;
+  margin: 0;
+  padding: 0.3rem 0 0 var(--between);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  list-style: none;
+}
+
+.phrases li {
+  padding: 0 0 0.45rem 0.9rem;
+}
+
+.phrases .removed {
+  color: var(--gone);
+}
+
+.phrases .added {
+  color: var(--came);
+}
+
+/* The mark hangs to the left of the note, so that the notes line up with or without one. */
+.mark {
+  display: inline-block;
+  width: 0.9rem;
+  margin-left: -0.9rem;
+}
+
+.direction {
+  font-weight: 600;
+}
+
+.unchanged > .phrase {
+  color: var(--ink);
+}
+
+.topic {
+  color: var(--muted);
+}
+
+.topic::before {
+  content: "(";
+}
+
+.topic::after {
+  content: ")";
+}
+
+/* --- the foot of the page -------------------------------------------------- */
+
+footer {
+  max-width: var(--measure);
+  margin-top: 3.5rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+footer h2 {
+  color: var(--ink);
+  font-size: 0.8125rem;
+}
+
+footer p {
+  margin-bottom: 0.75rem;
+}
+
+footer p + h2,
+footer dl + h2 {
+  margin-top: 1.5rem;
+}
+
+.sources {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 1rem;
+  margin: 0 0 0.75rem;
+}
+
+.sources dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* --- narrower screens ------------------------------------------------------ */
+
+@media (max-width: 68rem) {
+  body.with-tone {
+    --notes: 0rem;
+    --between: 0rem;
+  }
+
+  .row {
+    grid-template-columns: var(--gutter) minmax(0, var(--measure));
+  }
+
+  .phrases {
+    grid-column: 2;
+    padding: 0.3rem 0 0.4rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  :root {
+    --gutter: 0rem;
+  }
+
+  body {
+    padding: 2rem 1.25rem 3rem;
+  }
+
+  h1 {
+    font-size: 1.4375rem;
+  }
+
+  .map {
+    column-gap: 0.75rem;
+  }
+
+  .row {
+    display: block;
+    padding: 0.5rem 0;
+  }
+
+  .kind {
+    display: block;
+    padding: 0;
+    line-height: 1.4;
+    text-align: left;
+  }
+}
+
+/* --- paper ----------------------------------------------------------------- */
+
+@media print {
+  body {
+    max-width: none;
+    padding: 0;
+    font-size: 8.5pt;
+  }
+
+  h1 {
+    font-size: 16pt;
+  }
+
+  .sentence {
+    font-size: 10.5pt;
+    line-height: 1.5;
+  }
+
+  .kind {
+    line-height: 1.9;
+  }
+
+  .row,
+  .map,
+  .tone {
+    break-inside: avoid;
+  }
+
+  .row:target {
+    background: none;
+    outline: 0;
+  }
+
+  .ribbon,
+  del,
+  ins {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+@page {
+  margin: 18mm 16mm;
+}

@@ -3,6 +3,7 @@
 __version__ = "0.1.0"
 
 from .diff import Change, Span, diff_statements, diff_words, similarity  # noqa: E402
+from .report import Side, render_html  # noqa: E402
 from .sentences import split_sentences  # noqa: E402
 from .tone import Hit, Lexicon, Phrase, Tone, Topic, compare_tone, load_lexicon, score_tone  # noqa: E402
 
@@ -11,6 +12,7 @@ __all__ = [
     "Hit",
     "Lexicon",
     "Phrase",
+    "Side",
     "Span",
     "Tone",
     "Topic",
@@ -18,6 +20,7 @@ __all__ = [
     "diff_statements",
     "diff_words",
     "load_lexicon",
+    "render_html",
     "score_tone",
     "similarity",
     "split_sentences",

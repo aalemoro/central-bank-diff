@@ -1,6 +1,7 @@
-"""Shared fixtures: the recorded pages served in place of the network."""
+"""Shared fixtures: the recorded pages served in place of the network, and a reader for HTML reports."""
 
 import urllib.error
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -83,3 +84,86 @@ def site(monkeypatch, tmp_path, recorded_site):
     monkeypatch.setattr(cli, "Fetcher", recorded_site.fetcher)
     monkeypatch.setenv("CBDIFF_CACHE_DIR", str(tmp_path / "cache"))
     return recorded_site
+
+
+# --- reading an HTML report ------------------------------------------------------
+
+_VOID = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr"})
+
+
+class Node:
+    """An element of a page, with what the tests ask of it."""
+
+    def __init__(self, tag: str, attrs: dict[str, str | None]) -> None:
+        self.tag = tag
+        self.attrs = attrs
+        self.children: list[Node | str] = []
+
+    @property
+    def classes(self) -> list[str]:
+        return (self.attrs.get("class") or "").split()
+
+    def walk(self):
+        """The elements inside this one, in the order of the page."""
+        for child in self.children:
+            if isinstance(child, Node):
+                yield child
+                yield from child.walk()
+
+    def all(self, tag: str | None = None, cls: str | None = None) -> list["Node"]:
+        return [
+            node
+            for node in self.walk()
+            if (tag is None or node.tag == tag) and (cls is None or cls in node.classes)
+        ]
+
+    def one(self, tag: str | None = None, cls: str | None = None) -> "Node":
+        (found,) = self.all(tag, cls)
+        return found
+
+    def text(self, *, without: tuple[str, ...] = ()) -> str:
+        """The text inside, single-spaced, leaving out the elements named in ``without``."""
+        parts: list[str] = []
+        for child in self.children:
+            if isinstance(child, str):
+                parts.append(child)
+            elif child.tag not in without:
+                parts.append(child.text(without=without))
+        return " ".join("".join(parts).split())
+
+
+class _Reader(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.root = Node("", {})
+        self._open = [self.root]
+
+    def handle_starttag(self, tag, attrs):
+        node = Node(tag, dict(attrs))
+        self._open[-1].children.append(node)
+        if tag not in _VOID:
+            self._open.append(node)
+
+    def handle_endtag(self, tag):
+        assert self._open[-1].tag == tag, f"</{tag}> closes <{self._open[-1].tag}>"
+        self._open.pop()
+
+    def handle_data(self, data):
+        self._open[-1].children.append(data)
+
+    def close(self):
+        super().close()
+        assert len(self._open) == 1, f"<{self._open[-1].tag}> is never closed"
+
+
+@pytest.fixture
+def read_page():
+    """Parse a page into nodes, failing on an element that is not closed in order."""
+
+    def read(html: str) -> Node:
+        reader = _Reader()
+        reader.feed(html)
+        reader.close()
+        return reader.root
+
+    return read
