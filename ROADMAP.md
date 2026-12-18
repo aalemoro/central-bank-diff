@@ -13,6 +13,8 @@
 - [x] Single-file HTML report for a pair of statements (`--html FILE`): a map of both statements, word-level marks, the tone beside the sentences, layouts for narrow screens and for paper
 - [ ] HTML report: a look in Safari and Firefox, the paragraphs of the statement, and the counted phrases marked inside their sentence
 - [ ] Timeline across meetings: how much of each statement was new, set against the similarity figures in Acosta and Meade (2015)
+- [ ] Public site on GitHub Pages: the latest comparison for the Fed and for the ECB, the timeline and the earlier pairs, rebuilt by a scheduled workflow when a new statement appears and deployed as an artifact, so that the workflow makes no commits
+- [ ] Use from an AI agent: JSON from every command, an MCP server over stdio for the read-only operations, and an Agent Skill that tells a coding agent when and how to use `cbdiff`
 - [ ] FOMC statements before 2021, from the Federal Reserve's historical pages
 - [ ] ECB monetary policy statements read at the press conference, which are pages of their own
 - [ ] Method notes, data sources and limitations in `docs/`
