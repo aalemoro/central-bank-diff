@@ -205,7 +205,7 @@ Open the file in a browser. It is a single file: its styles are inside it, it ru
 cbdiff ecb --tone --html ecb.html
 ```
 
-The picture shows the top of that page for the two ECB decisions recorded in this repository, as written by this command:
+The picture shows the top of that page for the ECB decisions of 10 September and 29 October 2026, as this command writes it from the pages recorded in this repository:
 
 ```bash
 cbdiff ecb --tone --offline --cache-dir tests/fixtures --html ecb.html
@@ -370,7 +370,7 @@ The exception is the ECB's decision of 17 December 2026, a rise of 25 basis poin
 | [FOMC meeting calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) and statement press releases, Board of Governors of the Federal Reserve System | Release days, statement text | Information on the Board's website is in the public domain unless otherwise indicated, and the Board asks to be cited as the source ([disclaimer](https://www.federalreserve.gov/disclaimer.htm)) |
 | [Monetary policy decisions](https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html) and their press releases, European Central Bank | Release days, text of the decisions | Free use of information from the ECB's website is allowed on the conditions of its [disclaimer and copyright](https://www.ecb.europa.eu/home/disclaimer/html/index.en.html) page: reproduced information must appear accurately, and the ECB must be cited as the source. Each press release adds that "reproduction is permitted provided that the source is acknowledged" |
 
-Statements are downloaded when the tool runs and stay in the local cache. A page written with `--html` names the central bank as the source and links both press releases. The repository itself holds ten recorded pages in [`tests/fixtures`](tests/fixtures), four from the Federal Reserve and six from the ECB, used by the test suite. The tests of the word list also quote five sentences from FOMC statements of 2021, 2022 and 2024, each with the day of its statement.
+Statements are downloaded when the tool runs and stay in the local cache. A page written with `--html` names the central bank as the source and links both press releases. The repository itself holds eleven recorded pages in [`tests/fixtures`](tests/fixtures), four from the Federal Reserve and seven from the ECB, used by the test suite. The tests of the word list also quote five sentences from FOMC statements of 2021, 2022 and 2024, each with the day of its statement.
 
 ## Related work
 

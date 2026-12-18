@@ -29,6 +29,9 @@ def decision(name: str):
 
 
 JULY, SEPTEMBER, OCTOBER = "ecb.mp260723~29f24d99bc", "ecb.mp260910~314e508016", "ecb.mp261029~9a493adf17"
+# Recorded on its own on 18 December 2026. The list of 2026 kept in tests/fixtures
+# is older than this decision and does not have it.
+DECEMBER = "ecb.mp261217~97b834c192"
 
 
 def kinds(changes):
@@ -400,7 +403,7 @@ def test_numbered_decisions_beside_the_section_are_text():
 
 
 def test_every_block_of_the_recorded_decisions_is_text_or_part_of_the_page():
-    for name in (JULY, SEPTEMBER, OCTOBER):
+    for name in (JULY, SEPTEMBER, OCTOBER, DECEMBER):
         assert unread_blocks(page(f"press/pr/date/2026/html/{name}.en.html")) == []
 
 
@@ -528,6 +531,61 @@ def test_july_to_september_2026():
         "facility will be increased to 2.50%, 2.65% and 2.90% respectively, with effect from 16 September 2026."
     )
     assert rates.similarity == pytest.approx(36 / 57)
+
+
+def test_decision_of_december_2026_is_read_from_its_first_line_to_its_last():
+    december = decision(DECEMBER)
+    assert december.date == dt.date(2026, 12, 17)
+    assert december.title == "Monetary policy decisions"
+    assert len(december.paragraphs) == 10
+    assert december.paragraphs[0].startswith(
+        "The Governing Council today decided to raise the three key ECB interest rates by 25 basis points."
+    )
+    assert december.paragraphs[-1] == (
+        "The President of the ECB will comment on the considerations underlying these decisions "
+        "at a press conference starting at 14:45 CET today."
+    )
+
+
+def test_october_to_december_2026():
+    changes = diff_statements(decision(OCTOBER).text, decision(DECEMBER).text)
+    assert kinds(changes) == [
+        "modified",  # "keep ... unchanged" becomes "raise ... by 25 basis points"
+        "removed",  # energy prices have continued to rise
+        "removed",  # underlying inflation broadly stable, no material response of wages
+        "removed",  # magnitude and duration of the energy shock
+        "removed",  # financing conditions have tightened
+        "added",  # the energy shock has proved more persistent
+        "added",  # stronger inflationary pressures
+        "added",  # impact on underlying inflation and wages limited so far
+        "added",  # the economy has continued to grow, at a slower pace
+        "added",  # today's decision will help to contain the pass-through
+        "unchanged",  # committed to inflation stabilising at 2%
+        "added",  # staff projections, headline inflation
+        "added",  # inflation excluding energy and food
+        "added",  # the inflation path has been revised up
+        "added",  # staff project the economy to grow
+        "added",  # the outlook remains highly uncertain
+        "added",  # risks to the growth outlook
+        "added",  # risks to the inflation outlook
+        "unchanged",  # well positioned to navigate the current elevated uncertainty
+        "unchanged",  # data-dependent and meeting-by-meeting approach
+        "unchanged",  # what the rate decisions will be based on
+        "unchanged",  # not pre-committing to a particular rate path
+        "unchanged",  # heading: Key ECB interest rates
+        "added",  # decided to raise the three key ECB interest rates
+        "modified",  # "will remain unchanged at" becomes "will be increased to ..., with effect from 23 December 2026"
+        "unchanged",  # heading: APP and PEPP
+        "unchanged",  # portfolios are declining
+        "unchanged",  # stands ready to adjust all of its instruments
+        "unchanged",  # Transmission Protection Instrument
+        "unchanged",  # press conference
+    ]
+    rates = changes[24]
+    assert rates.before.endswith("will remain unchanged at 2.50%, 2.65% and 2.90% respectively.")
+    assert rates.after.endswith(
+        "will be increased to 2.75%, 2.90% and 3.15% respectively, with effect from 23 December 2026."
+    )
 
 
 def test_september_to_october_2026():

@@ -3,7 +3,8 @@
 Pages from federalreserve.gov and ecb.europa.eu, saved byte for byte in GitHub
 Actions: the Federal Reserve pages by the `Live sources` workflow on
 14 December 2026, the ECB pages by the `Record pages` workflow on
-15 December 2026. They are laid out the way the local cache stores them
+15 December 2026, and the ECB decision of 17 December on the day after it
+was published. They are laid out the way the local cache stores them
 (`<host>/<path>`), so the directory can be used as a read-only cache:
 
 ```bash
@@ -28,7 +29,13 @@ indicated, information on the Board's website is in the public domain
 ## European Central Bank
 
 The index of monetary policy decisions, the lists of 2025 and 2026 that it
-loads, and the decisions of 23 July, 10 September and 29 October 2026.
+loads, and the decisions of 23 July, 10 September, 29 October and
+17 December 2026.
+
+The list of 2026 was saved before the decision of 17 December was published
+and does not have it. With `--offline --cache-dir tests/fixtures` the latest
+decision is therefore still the one of 29 October; the page of 17 December
+is read by the tests of the parser and of the tone count.
 
 | File | SHA-256 |
 | --- | --- |
@@ -38,6 +45,7 @@ loads, and the decisions of 23 July, 10 September and 29 October 2026.
 | `www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp260723~29f24d99bc.en.html` | `c6d58cdd9668daeb18124b23580fc5a27cc132f45709c80c2f3de4ef40b9e71f` |
 | `www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp260910~314e508016.en.html` | `b3dce217b4ed47e0e369b930ef160a9ae2ed6d798c35d84a9629948d4cf92a75` |
 | `www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp261029~9a493adf17.en.html` | `3c705eb49c8d6f24ca0941de58f1061398ecea4bdf3488107b6323d5c06364f3` |
+| `www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp261217~97b834c192.en.html` | `d91956d7823c22c1d5b3611d4fc839ca9784d790e84e53c13c61022a12b151cd` |
 
 Source: European Central Bank. Each press release states that "reproduction is
 permitted provided that the source is acknowledged"; the conditions for using
