@@ -7,7 +7,12 @@ from cbdiff.tone import load_lexicon, score_tone
 
 FOMC_RELEASE = "https://www.federalreserve.gov/newsevents/pressreleases/monetary{}a.htm"
 ECB_RELEASE = "https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp{}.en.html"
-ECB_FILES = {"2026-07-23": "260723~29f24d99bc", "2026-09-10": "260910~314e508016", "2026-10-29": "261029~9a493adf17"}
+ECB_FILES = {
+    "2026-07-23": "260723~29f24d99bc",
+    "2026-09-10": "260910~314e508016",
+    "2026-10-29": "261029~9a493adf17",
+    "2026-12-17": "261217~97b834c192",
+}
 
 
 def fomc_tone(pages, day):
@@ -96,6 +101,29 @@ def test_ecb_decision_of_october_2026(recorded_pages):
         ("dovish", "weigh on ... growth"),
     ]
     assert tone.net == pytest.approx(-1 / 7)
+
+
+def test_ecb_decision_of_december_2026_which_the_word_list_was_not_written_against(recorded_pages):
+    # The list and the counting rules were last changed on the morning of
+    # 17 December 2026. This decision, a rise of 25 basis points, was
+    # published that afternoon, and this is what they made of it unprepared.
+    tone = ecb_tone(recorded_pages, "2026-12-17")
+    assert phrases(tone) == [
+        ("hawkish", "raise ... key ecb interest rates"),
+        ("hawkish", "stronger inflationary pressures"),
+        ("hawkish", "higher energy prices"),
+        ("hawkish", "higher ... inflation"),
+        ("hawkish", "inflation ... revised up"),
+        ("hawkish", "higher energy prices"),
+        ("hawkish", "higher core inflation"),
+        ("dovish", "risks to the growth outlook ... downside"),
+        ("hawkish", "risks to the inflation outlook ... upside"),
+        ("hawkish", "raise ... key ecb interest rates"),
+    ]
+    assert tone.net == pytest.approx(8 / 10)
+    # A misreading, kept on record: "higher" belongs to the energy prices of
+    # the same sentence and is counted a second time with "broader inflation".
+    assert "the pass-through from higher energy prices to broader inflation" in tone.hits[3].sentence
 
 
 # --- wording of the kind statements use -----------------------------------------
