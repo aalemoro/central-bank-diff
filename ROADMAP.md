@@ -20,5 +20,5 @@
 - [ ] FOMC statements before 2021, from the Federal Reserve's historical pages, so that the timeline overlaps with the series of Acosta and Meade (May 1999 to December 2014) and can be compared with it year by year
 - [ ] ECB monetary policy statements read at the press conference, which are pages of their own
 - [ ] Method notes, data sources and limitations in `docs/`
-- [x] CI on Windows at every push, and on macOS in runs started by hand
+- [x] CI on Linux, Windows and macOS at every push
 - [ ] First tagged release

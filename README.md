@@ -47,7 +47,7 @@ Early development, version 0.1.0.
 | ECB monetary policy decisions, ecb.europa.eu | Works for every decision in the ECB's yearly lists: 320 press releases on 16 December 2026, the earliest dated 4 March 1999 |
 | Any two plain-text files | Works |
 
-Tested in CI on Linux with Python 3.10 and 3.12 and on Windows with Python 3.12 at every push; a run started by hand adds macOS with Python 3.12.
+Tested in CI at every push: on Linux with Python 3.10 and 3.12, and on Windows and macOS with Python 3.12.
 
 The tone count (`--tone`) is new and crude: it counts phrases from a hand-written word list and misreads some sentences, as set out under [Limits of the tone count](#limits-of-the-tone-count).
 
