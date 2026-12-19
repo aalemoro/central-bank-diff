@@ -53,6 +53,9 @@ jobs:
           cbdiff examples/before.txt examples/after.txt --tone
           cbdiff ecb --tone --offline --cache-dir tests/fixtures
           cbdiff ecb --tone --offline --cache-dir tests/fixtures --html ecb.html
+          cbdiff fomc --timeline --since 2026-09-16 --offline --cache-dir tests/fixtures
+          cbdiff ecb --timeline --since 2026-07-23 --offline --cache-dir tests/fixtures
+          cbdiff fomc --timeline --since 2026-09-16 --offline --cache-dir tests/fixtures --json > /dev/null
           cbdiff --version
       # A whole document that loads nothing, with every sentence in it.
       - name: The page written by --html

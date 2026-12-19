@@ -37,6 +37,9 @@ jobs:
           cbdiff fomc --refresh > /dev/null
           cbdiff fomc --tone
           cbdiff fomc --html fomc.html
+          cbdiff fomc --timeline --since 2026
+          cbdiff fomc --timeline --since 2026-09-16
+          cbdiff fomc --timeline --since 2026 --json > /dev/null
       - name: The page written by --html
         run: python .github/scripts/check_report.py fomc.html
       - name: Every statement on the calendar
@@ -76,6 +79,10 @@ jobs:
       # The figures on the tone count in the README are read from this step.
       - name: Tone of every statement on the calendar
         run: python .github/scripts/tone_survey.py fomc
+      # How much each statement changed against the one before it. The
+      # figures on the timeline in the README are read from this step.
+      - name: Timeline of every statement on the calendar
+        run: cbdiff fomc --timeline
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
@@ -114,6 +121,9 @@ jobs:
           cp src/cbdiff/lexicon.ini my-words.ini
           cbdiff ecb --tone --lexicon my-words.ini
           cbdiff ecb --tone --html ecb.html
+          cbdiff ecb --timeline
+          cbdiff ecb --timeline --since 2026-07-23
+          cbdiff ecb --timeline --json > /dev/null
       - name: The page written by --html
         run: python .github/scripts/check_report.py ecb.html
       # Five seconds between requests, as the site's robots.txt asks: a year
@@ -190,6 +200,10 @@ jobs:
         env:
           SINCE: ${{ inputs.ecb_since }}
         run: python .github/scripts/tone_survey.py ecb "$SINCE"
+      - name: Timeline of every decision since the chosen year
+        env:
+          SINCE: ${{ inputs.ecb_since }}
+        run: cbdiff ecb --timeline ${SINCE:+--since "$SINCE"}
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
