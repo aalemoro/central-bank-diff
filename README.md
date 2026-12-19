@@ -4,7 +4,7 @@
 
 What changed between one central-bank policy statement and the next.
 
-Markets read FOMC and ECB statements against the previous one: a sentence dropped, a qualifier softened, a new line on risks. `cbdiff` makes that comparison explicit. It downloads the statements from the central bank's own site, aligns them sentence by sentence, labels each sentence as unchanged, modified, added or removed, and marks the words that changed inside a modified sentence. On request it also counts the hawkish and dovish phrases of each statement, from a word list that anyone can read and replace, and it can write the comparison as a single web page to keep, send or print.
+Markets read FOMC and ECB statements against the previous one: a sentence dropped, a qualifier softened, a new line on risks. `cbdiff` makes that comparison explicit. It downloads the statements from the central bank's own site, aligns them sentence by sentence, labels each sentence as unchanged, modified, added or removed, and marks the words that changed inside a modified sentence. On request it also counts the hawkish and dovish phrases of each statement, from a word list that anyone can read and replace, and it can write the comparison as a single web page to keep, send or print. Over a run of meetings, `--timeline` shows how much of each statement was new.
 
 For research and education. Not investment advice.
 
@@ -24,7 +24,9 @@ The tone count (`--tone`) is new and crude: it counts phrases from a hand-writte
 
 The HTML report (`--html`) is new as well and has been looked at in one browser only: see [Limits of the HTML report](#limits-of-the-html-report).
 
-Still to come: a timeline of how much each statement changed. See [ROADMAP.md](ROADMAP.md).
+The timeline (`--timeline`) is the newest part. Its two figures are simple and each misses things: see [Limits of the timeline](#limits-of-the-timeline).
+
+Still to come: a public site with the latest comparison for both banks and the timeline, and an interface for AI agents. See [ROADMAP.md](ROADMAP.md).
 
 ## Install
 
@@ -225,6 +227,55 @@ The page uses the fonts of the reader's system and follows its light or dark set
 
 The two pictures, one for each setting, were taken by [`docs/screenshots.py`](docs/screenshots.py) in Chromium on Linux, where the fonts of the page are TeX Gyre Pagella and Fira Sans. They show the page as the browser draws it.
 
+## Timeline
+
+How much of each statement was new? `--timeline` sets every statement against the one before it and prints one line for each:
+
+```bash
+cbdiff fomc --timeline --since 2026-09-16
+```
+
+```text
+FOMC statements: each one set against the one before it, starting from 2026-09-16
+
+            sentences                            words
+released    unchanged  modified  added  removed  total  new  gone  share new  cosine
+2026-10-28          6         3      2        1    173   65    23      37.6%   0.950
+2026-12-09          7         2      1        2    132   25    66      18.9%   0.956
+
+2 comparisons: on average 28.3% of the words are new, and the cosine is 0.953
+```
+
+The statement of 16 September is where this timeline starts, so its first line is October's. Each line sums up the comparison that `cbdiff fomc` prints for that statement:
+
+- **sentences**: how many are unchanged, modified, added and removed.
+- **words**: `total` is the length of the statement. `new` counts the words that the statement before did not have in that place: every word of an added sentence, and the words that came in a modified one. `gone` counts the words of the statement before that are no longer there. `share new` is `new` over `total`.
+- **cosine**: the cosine similarity of the word counts of the two statements, between 0 and 1. It compares how often each word occurs in one text and in the other and ignores the order of the words. Words are lower-cased and lose the punctuation at their ends; nothing else is done to them.
+
+The two figures answer different questions. In October 2026 more than a third of the words were new and the cosine was still 0.950: the new sentences were written with the vocabulary of the old ones.
+
+`--since` takes a year or a day. Without it, `cbdiff fomc --timeline` covers every statement on the Federal Reserve's calendar page and `cbdiff ecb --timeline` the decisions of the latest two years, the same ones that `--list` shows. The first run downloads each of those pages once, one second apart for the Federal Reserve and five seconds apart for the ECB. After that the timeline is computed from the cache.
+
+### The series on 19 December 2026
+
+The `Live sources` workflow prints both timelines in full. In its [run of 19 December 2026](https://github.com/aalemoro/central-bank-diff/actions/runs/50450491240), the 48 statements on the Federal Reserve's calendar page, from January 2021 to December 2026, gave 47 comparisons. This table averages the lines of each year:
+
+| Year | Comparisons | Length in words | Share of new words | Cosine | Lowest cosine |
+| --- | --- | --- | --- | --- | --- |
+| 2021 | 7 | 508 | 14.8% | 0.989 | 0.975 on 3 November |
+| 2022 | 8 | 361 | 18.8% | 0.978 | 0.948 on 16 March |
+| 2023 | 8 | 342 | 8.5% | 0.990 | 0.980 on 1 February |
+| 2024 | 8 | 348 | 14.9% | 0.982 | 0.949 on 31 January |
+| 2025 | 8 | 338 | 16.7% | 0.982 | 0.970 on 7 May |
+| 2026 | 8 | 209 | 32.6% | 0.945 | 0.833 on 17 June |
+| All | 47 | 348 | 17.8% | 0.977 | |
+
+- **One statement started over.** The statement of 17 June 2026 keeps no sentence of the one before it unchanged and one in a modified form. 117 of its 131 words are new, where the statement of 29 April had 341 words, and the cosine is 0.833, the lowest of the series. No statement since has had more than 173 words.
+- **Some barely moved.** The statements of 20 March and 12 June 2024 have one new word each, and the one of 14 December 2022 has four.
+- **The ECB's decisions change more.** The 16 decisions from January 2025 to December 2026 gave 15 comparisons: on average 34.8% of the words are new and the cosine is 0.943, with no value above 0.963.
+
+**Set against Acosta and Meade (2015).** Their note computes the cosine similarity of consecutive FOMC statements from May 1999 to December 2014 on three versions of the text. On the raw one, from which they remove only the punctuation, the paragraphs on the vote and the paragraphs on the discount rate, the similarity averages 0.93 over the whole period: 0.86 up to mid-2003, 0.94 from mid-2003 to mid-2007, and about 0.8 for the statement of December 2008. After they remove stop words, join phrases and stem the words, that statement scores about 0.5, and with TF-IDF weights almost 0.1. The cosine of `cbdiff` is the first of the three, on text that keeps the paragraph on the vote. It averages 0.977 from 2021 to 2026. The two periods do not overlap, because `cbdiff` does not read statements before 2021 yet: this puts one figure beside another and replicates nothing.
+
 ## Commands
 
 | Command | What it does |
@@ -233,28 +284,32 @@ The two pictures, one for each setting, were taken by [`docs/screenshots.py`](do
 | `cbdiff fomc 2026-10-28` | Compare the statement released on that day with the one before it |
 | `cbdiff fomc 2026-09-16 2026-12-09` | Compare two statements chosen by release day |
 | `cbdiff fomc --list` | List the statements on the Federal Reserve's calendar page: release day and address |
-| `cbdiff fomc --list --since 2025` | List the statements from that year on |
+| `cbdiff fomc --list --since 2025` | List the statements from that year on. `--since` also takes a day, as `2026-09-16` |
+| `cbdiff fomc --timeline` | Set every statement on the calendar page against the one before it and print one line for each. See [Timeline](#timeline) |
+| `cbdiff fomc --timeline --since 2026` | The same, starting from the first statement of that year or from a day |
 | `cbdiff ecb` | Compare the latest ECB monetary policy decision with the one before it |
 | `cbdiff ecb 2026-09-10` | Compare the decision released on that day with the one before it |
 | `cbdiff ecb 2026-07-23 2026-10-29` | Compare two decisions chosen by release day |
 | `cbdiff ecb --list` | List the decisions of the latest two years: release day and address |
 | `cbdiff ecb --list --since 2024` | List the decisions from that year on; the ECB's lists go back to 1999 |
+| `cbdiff ecb --timeline` | Set each decision of the latest two years against the one before it |
+| `cbdiff ecb --timeline --since 2026-07-23` | The same, starting from the decision of that day or from a year |
 | `cbdiff BEFORE AFTER` | Compare two plain-text files |
 | `cbdiff --version` | Print the version |
 
 | Option | What it does |
 | --- | --- |
 | `--json` | Print the result as JSON instead of text |
-| `--html FILE` | Write the comparison to `FILE` as a web page and print only `wrote FILE`. Not together with `--json` or `--list`. See [HTML report](#html-report) |
+| `--html FILE` | Write the comparison to `FILE` as a web page and print only `wrote FILE`. Not together with `--json`, `--list` or `--timeline`. See [HTML report](#html-report) |
 | `--threshold 0.75` | Require more overlap before two sentences count as one modified sentence (default `0.6`) |
 | `--color always` | Use red and green even when the output is not a terminal. `never` turns colour off; the default, `auto`, uses it on a terminal unless `NO_COLOR` is set or `TERM` is `dumb` |
-| `--tone` | After the comparison, count the hawkish and dovish phrases of both statements and list them. See [Tone](#tone) |
+| `--tone` | After the comparison, count the hawkish and dovish phrases of both statements and list them. Not together with `--list` or `--timeline`. See [Tone](#tone) |
 | `--lexicon FILE` | With `--tone`: count with the word list in `FILE` instead of the built-in one |
 | `--offline` | With `fomc` and `ecb`: use only pages that are already in the cache |
 | `--refresh` | With `fomc` and `ecb`: download pages again even when they are cached |
 | `--cache-dir DIR` | With `fomc` and `ecb`: keep downloaded pages in `DIR` |
 
-With `--json`, every sentence is an object with `kind`, `before`, `after`, `similarity` and `words`. For a modified sentence, `words` holds its runs of words in order, each with a `kind` (`unchanged`, `removed` or `added`) and a `text`; for the others it is `null`. `cbdiff BEFORE AFTER --json` prints the list of these objects; `cbdiff fomc --json` and `cbdiff ecb --json` print an object with `before` and `after` (the `date` and `url` of each statement) and the list under `changes`; with `--list --json` they print a list of `date` and `url` pairs.
+With `--json`, every sentence is an object with `kind`, `before`, `after`, `similarity` and `words`. For a modified sentence, `words` holds its runs of words in order, each with a `kind` (`unchanged`, `removed` or `added`) and a `text`; for the others it is `null`. `cbdiff BEFORE AFTER --json` prints the list of these objects; `cbdiff fomc --json` and `cbdiff ecb --json` print an object with `before` and `after` (the `date` and `url` of each statement) and the list under `changes`; with `--list --json` they print a list of `date` and `url` pairs. With `--timeline --json` they print a list with one object for each comparison: `before` and `after` (the `date` and `url` of the two statements), `sentences` (`unchanged`, `modified`, `added`, `removed`), `words` (`kept`, `added`, `removed`), `new` (the share of new words, or `null` for a statement without words) and `cosine`, both unrounded.
 
 With `--tone`, the JSON gains a `tone` object. Its `before` and `after` each hold `hawkish`, `dovish`, `net` (`null` when no phrase was counted) and `hits`: every phrase with its `direction`, `topic`, `term`, `modifier`, `phrase` and the `sentence` it was found in. Its `change` holds the three differences, unrounded. For two files, `--json --tone` prints an object with `changes` and `tone` in place of the bare list.
 
@@ -298,6 +353,8 @@ dovish | unemployment | unemployment rate ... moved up
 
 `compare_tone(diff_statements(before, after))` returns the tone of both statements and the phrases marked as unchanged, removed or added; `load_lexicon("my-words.ini")` reads a word list to pass to either function.
 
+`measure_turnover(diff_statements(before, after))` returns the figures of one line of the timeline: the four counts of sentences, `words_kept`, `words_added`, `words_removed`, `words_before`, `words_after`, `new` and `cosine`. `cosine_similarity(before, after)` computes the cosine of any two texts.
+
 `render_html(diff_statements(before, after), title="Two drafts", before=Side("first"), after=Side("second"))` returns the HTML report as a string. `Side` takes the name of a text and, optionally, its address; `lexicon=load_lexicon()` adds the tone to the page.
 
 ## How it works
@@ -310,6 +367,7 @@ dovish | unemployment | unemployment rate ... moved up
 6. **Words.** The two versions of a modified sentence go through the same matcher once more, this time with the words as written: a word is whatever stands between two spaces, punctuation and capitals included. The matcher finds the longest run of words that both versions share, then repeats the search on each side of it; what is left over is marked as removed or added.
 7. **Tone**, with `--tone`. The word list groups *terms* (inflation, economic activity, the unemployment rate, the target range) into topics and gives each topic its hawkish and its dovish *modifiers* (elevated, strong, raise; eased, weak, lower). A phrase is counted when a term and a modifier of its topic stand in the same clause of a sentence, with no comma, semicolon, colon, dash or bracket between them and at most seven words apart. Verbs that act on what follows them, such as "weigh on" and "drive up", count only for a term that comes after them, and they alone may cross a comma: "weigh on economic activity, hiring, and inflation" is three phrases. Each mention of a term counts once, with its nearest modifier, and on a tie with the one before it. Where two terms overlap, the longer one is the mention ("wage growth" is not also "growth"), and a short list of neutral phrases hides the term inside them ("inflation objective", "maximum employment", "productivity growth"). Words are matched whole and without stemming: "strong" does not match "strongly". The net figure is (hawkish - dovish) / (hawkish + dovish). Counting term-modifier pairs up to seven words apart in a sentence, and this net figure up to a constant, come from Apel, Blix Grimaldi and Hull (2022); the word list, the topics on risks and on the policy rate, the rule on clauses and the rules for overlaps and ties are this project's, as described under [Related work](#related-work).
 8. **Page**, with `--html`. The page is built from the same list of sentences and the same runs of words as the printed comparison. In its map every run of words is a bar whose share of the width is its number of words. Inside a modified sentence the words that both versions share stand one above the other; where words were replaced, the shorter side ends in a gap. Everything that comes from outside, the text of the statements included, is escaped before it is written, and only an address that starts with `http://` or `https://` becomes a link.
+9. **Timeline**, with `--timeline`. Each statement is compared with the one before it as in steps 3 to 6. The words of a statement are then counted by where they come from: all the words of an unchanged sentence were there before, all the words of an added sentence are new, and a modified sentence gives the words that step 6 marks as added. For the cosine, each of the two texts becomes a table of how often every word occurs, with words lower-cased and stripped of the punctuation at their ends but otherwise as written, so that `3-3/4` is one word. The cosine is the sum over all words of the product of the two counts, divided by the lengths of the two tables taken as vectors: 1 when every word occurs in the same proportion in both texts, 0 when they share no word.
 
 Reading the `before` values in order gives back the earlier statement, and the `after` values give back the later one, so nothing is dropped or reordered.
 
@@ -354,6 +412,15 @@ The last column leaves out the phrases on the policy rate, because a decision to
 
 The exception is the ECB's decision of 17 December 2026, a rise of 25 basis points, which was published a few hours after the word list and the counting rules were last changed: it is the only text in the table that they were not corrected against. It counts nine hawkish phrases and one dovish, a net figure of +0.80, or +0.75 without its two phrases on the policy rate; the release of 29 October, which held rates, counts -0.14. One of the nine is borrowed: in "the pass-through from higher energy prices to broader inflation", the word "higher" is counted with energy prices and again with inflation. One release is an example, not a test. Its page is recorded in `tests/fixtures`, and a test keeps this count as it was first made, the borrowed phrase included.
 
+### Limits of the timeline
+
+- **New words are counted in place.** The share of new words comes from the aligned comparison. A sentence that moves counts as gone and as new. So does a sentence rewritten beyond the threshold, even when most of its words were there before, and so does another way of writing the same thing, "12 – 0" for "12-0".
+- **The cosine stays close to 1.** Every word counts, "the" and "of" included, and two statements on monetary policy share most of their vocabulary whatever they say: in the series above, 0.95 is among the lowest values. The figure ignores order and meaning. A statement that says the opposite in nearly the same words scores close to 1.
+- **The vote is part of the text.** Until April 2026 the FOMC's statements end with a paragraph that names the members who voted. It is repeated from one meeting to the next, which raises the cosine and lowers the share of new words, and it does the opposite when the names change. Acosta and Meade (2015) leave that paragraph out.
+- **A figure beside theirs, not a replication.** The series of `cbdiff` starts in 2021 and theirs ends in 2014, and the text is prepared differently.
+- **Short texts swing.** The share is taken over the length of the later statement. In the ECB's early releases, two sentences long, a changed rate is a large share of the text.
+- **The first run is slow.** The full timeline downloads every statement once: 48 pages for the FOMC, and for `cbdiff ecb --timeline --since 1999` 320 pages at five seconds each, about half an hour.
+
 ### Limits of the HTML report
 
 - **Looked at in one browser.** Chromium 158, at 1280 and 390 pixels wide, in the light and the dark setting, and printed to PDF on A4. Safari and Firefox have not been tried.
@@ -374,10 +441,10 @@ Statements are downloaded when the tool runs and stay in the local cache. A page
 
 ## Related work
 
-- Acosta, Miguel, and Ellen E. Meade (2015). "Hanging on Every Word: Semantic Analysis of the FOMC's Postmeeting Statement." FEDS Notes, Board of Governors of the Federal Reserve System, 30 September 2015. <https://doi.org/10.17016/2380-7172.1580>. Measures how similar each FOMC statement is to the previous one, as the cosine similarity of their word vectors, from May 1999 to December 2014.
+- Acosta, Miguel, and Ellen E. Meade (2015). "Hanging on Every Word: Semantic Analysis of the FOMC's Postmeeting Statement." FEDS Notes, Board of Governors of the Federal Reserve System, 30 September 2015. <https://doi.org/10.17016/2380-7172.1580>. Measures how similar each FOMC statement is to the previous one, as the cosine similarity of their word counts, from May 1999 to December 2014: on the raw text, after removing stop words and stemming, and with TF-IDF weights. The byline of the note names Acosta first; its own citation line names Meade first.
 - Ehrmann, Michael, and Jonathan Talmi (2020). "Starting from a blank page? Semantic similarity in central bank communication and market volatility." *Journal of Monetary Economics* 111, 48–62. <https://doi.org/10.1016/j.jmoneco.2019.01.028>. Studies Bank of Canada press releases and finds that similar releases reduce market volatility, while substantial changes after a run of similar statements raise it.
 
-`cbdiff` does not compute these similarity measures. It shows the sentences behind them: which were kept, reworded, dropped or added. A series of how much each statement changed, set against the published figures, is on the roadmap.
+`cbdiff` shows the sentences behind such measures: which were kept, reworded, dropped or added. Its [timeline](#timeline) computes the simplest of them, the cosine similarity of the raw word counts, without stop words, stemming or weights, and sets it beside the figures of Acosta and Meade.
 
 On the tone count:
 
@@ -394,7 +461,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The tests need no network: they run on the recorded pages. The `Live sources` workflow, started by hand, runs the commands above against federalreserve.gov and ecb.europa.eu, then parses every statement on the Federal Reserve's calendar and every ECB decision since a chosen year. All the ECB decisions since 1999 take about half an hour, at five seconds a page. Its last step prints the tone count of each of these statements and every phrase behind it with a sentence it was found in: the place to look before and after changing the word list.
+The tests need no network: they run on the recorded pages. The `Live sources` workflow, started by hand, runs the commands above against federalreserve.gov and ecb.europa.eu, then parses every statement on the Federal Reserve's calendar and every ECB decision since a chosen year. All the ECB decisions since 1999 take about half an hour, at five seconds a page. It then prints the tone count of each of these statements and every phrase behind it with a sentence it was found in: the place to look before and after changing the word list. Its last step prints the timeline of the same statements, which the figures under [Timeline](#timeline) are read from.
 
 Both workflows also write the HTML report with the commands above and read the page back with `.github/scripts/check_report.py`: it has to be a whole document that holds every sentence and nothing a browser would fetch. `Live sources` keeps the two reports as artifacts of the run. The pictures in this README are taken again with `docs/screenshots.py` whenever the look of the page changes; the script needs Playwright, which `cbdiff` itself does not use.
 

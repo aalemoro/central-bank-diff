@@ -65,6 +65,12 @@ def test_html_report_is_written_where_the_readme_says_and_announced_as_it_shows(
     assert (tmp_path / "fomc.html").read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
 
 
+def test_timeline_output_matches_the_recorded_pages(capsys):
+    recorded = str(ROOT / "tests" / "fixtures")
+    command = "cbdiff fomc --timeline --since 2026-09-16"
+    assert shown_after(command) == printed_by(*command.split()[1:], "--offline", "--cache-dir", recorded, capsys=capsys)
+
+
 def test_the_pictures_of_the_report_are_in_the_repository():
     pictures = re.findall(r'(?:srcset|src)="(docs/[^"]+)"', README)
     assert sorted(pictures) == ["docs/logo.svg", "docs/report-dark.png", "docs/report-light.png"]
