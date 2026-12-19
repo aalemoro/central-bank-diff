@@ -79,3 +79,14 @@ jobs:
           python -c "from cbdiff import score_tone; assert score_tone('Inflation remains elevated.').hawkish == 1"
           cbdiff before.txt after.txt --tone --html installed.html
           python check_report.py installed.html
+      # The one-line install of the README, in an environment of its own. It
+      # takes the main branch as GitHub has it, which is this commit or a later one.
+      - name: Install from GitHub, as in the README
+        if: runner.os == 'Linux'
+        run: |
+          python -m venv "$RUNNER_TEMP/fresh"
+          source "$RUNNER_TEMP/fresh/bin/activate"
+          pip install git+https://github.com/aalemoro/central-bank-diff.git
+          cd "$RUNNER_TEMP"
+          cbdiff --version
+          cbdiff before.txt after.txt --tone
