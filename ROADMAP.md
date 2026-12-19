@@ -14,6 +14,7 @@
 - [ ] HTML report: a look in Safari and Firefox, the paragraphs of the statement, and the counted phrases marked inside their sentence
 - [x] Timeline across meetings (`--timeline`): for each statement the sentences unchanged, modified, added and removed, the share of new words and the cosine similarity with the one before it, set beside the similarity figures in Acosta and Meade (2015)
 - [ ] Timeline: a page that draws every meeting as a row of the report's map, and the tone of each statement beside its line
+- [x] A first screen that shows the tool at work, an install in one command from GitHub and commands to try it without the network
 - [ ] Public site on GitHub Pages: the latest comparison for the Fed and for the ECB, the timeline and the earlier pairs, rebuilt by a scheduled workflow when a new statement appears and deployed as an artifact, so that the workflow makes no commits
 - [ ] Use from an AI agent: JSON from every command, an MCP server over stdio for the read-only operations, and an Agent Skill that tells a coding agent when and how to use `cbdiff`
 - [ ] FOMC statements before 2021, from the Federal Reserve's historical pages, so that the timeline overlaps with the series of Acosta and Meade (May 1999 to December 2014) and can be compared with it year by year

@@ -4,9 +4,38 @@
 
 What changed between one central-bank policy statement and the next.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/report-dark.png">
+  <img src="docs/report-light.png" alt="The report on the ECB decisions of 10 September and 29 October 2026. At the top, a map of both statements as two rows of bars. Below it the tone table, then the first sentences: words that went are struck through in red, words that came are underlined in green, and the phrases counted in each sentence stand in the margin.">
+</picture>
+
+*The ECB's decisions of 10 September and 29 October 2026, compared by `cbdiff ecb --tone --html`. The page is written by the tool; the picture shows it as a browser draws it.*
+
 Markets read FOMC and ECB statements against the previous one: a sentence dropped, a qualifier softened, a new line on risks. `cbdiff` makes that comparison explicit. It downloads the statements from the central bank's own site, aligns them sentence by sentence, labels each sentence as unchanged, modified, added or removed, and marks the words that changed inside a modified sentence. On request it also counts the hawkish and dovish phrases of each statement, from a word list that anyone can read and replace, and it can write the comparison as a single web page to keep, send or print. Over a run of meetings, `--timeline` shows how much of each statement was new.
 
 For research and education. Not investment advice.
+
+## Try it
+
+```bash
+pip install git+https://github.com/aalemoro/central-bank-diff.git
+cbdiff fomc
+```
+
+This needs Python 3.10 or newer, with pip and git, and no other package. It downloads three pages from federalreserve.gov and prints what changed between the two latest FOMC statements.
+
+To try it without the network, on the pages recorded in this repository:
+
+```bash
+git clone https://github.com/aalemoro/central-bank-diff.git
+cd central-bank-diff
+pip install -e .
+cbdiff fomc --offline --cache-dir tests/fixtures
+cbdiff ecb --tone --offline --cache-dir tests/fixtures --html ecb.html
+cbdiff fomc --timeline --since 2026-09-16 --offline --cache-dir tests/fixtures
+```
+
+The first command prints the comparison shown under [Quick start](#quick-start), the second writes the page in the picture, and the third prints the [timeline](#timeline) of the recorded statements.
 
 ## Status
 
@@ -31,6 +60,12 @@ Still to come: a public site with the latest comparison for both banks and the t
 ## Install
 
 Python 3.10 or newer. No runtime dependencies.
+
+```bash
+pip install git+https://github.com/aalemoro/central-bank-diff.git
+```
+
+`cbdiff` is not on PyPI: this installs the current `main` branch from GitHub. To work on the code, or to use the recorded pages, clone the repository instead:
 
 ```bash
 git clone https://github.com/aalemoro/central-bank-diff.git
@@ -207,16 +242,11 @@ Open the file in a browser. It is a single file: its styles are inside it, it ru
 cbdiff ecb --tone --html ecb.html
 ```
 
-The picture shows the top of that page for the ECB decisions of 10 September and 29 October 2026, as this command writes it from the pages recorded in this repository:
+The picture at the top of this README shows the top of that page for the ECB decisions of 10 September and 29 October 2026, as this command writes it from the pages recorded in this repository:
 
 ```bash
 cbdiff ecb --tone --offline --cache-dir tests/fixtures --html ecb.html
 ```
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/report-dark.png">
-  <img src="docs/report-light.png" alt="The report on the ECB decisions of 10 September and 29 October 2026. At the top, a map of both statements as two rows of bars. Below it the tone table, then the first sentences: words that went are struck through in red, words that came are underlined in green, and the phrases counted in each sentence stand in the margin.">
-</picture>
 
 - **The map** at the top draws both statements word by word: the earlier one in the upper row and the later one in the lower, a column for each sentence, its width following the number of words. Grey is wording that both statements have, red is wording that went and green is wording that came; a gap means that the other statement has words there. A click on a column leads to its sentence.
 - **The sentences** follow in order. Words that went are struck through and words that came are underlined, so the two can be told apart without colour and on a black-and-white printer. A modified sentence carries both marks in one line of text. `modified`, `removed` and `added` stand in the margin, and unchanged sentences are set in grey.
