@@ -1,0 +1,115 @@
+name: Site
+
+# Builds the site from the pages of both banks and publishes it with GitHub
+# Pages. The pages are uploaded as an artifact and deployed from it, so the
+# workflow commits nothing. While GitHub Pages is off the site is still built
+# and checked, and can be downloaded from the run's page (artifact
+# "github-pages"); to publish it, set Settings > Pages > Source to
+# "GitHub Actions" once.
+on:
+  schedule:
+    # On working days, after the ECB's decisions (14:15 in Frankfurt) and
+    # after the FOMC's statements (14:00 in Washington). Times are UTC.
+    - cron: "40 13 * * 1-5"
+    - cron: "40 19 * * 1-5"
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "pyproject.toml"
+      - ".github/workflows/site.yml"
+      - ".github/scripts/check_report.py"
+  workflow_dispatch:
+    inputs:
+      print:
+        description: "Pages to print to the log, as paths under the site separated by spaces (for example: index.html fomc/index.html)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# One build at a time: both sites ask for a pause between requests.
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      published: ${{ steps.pages.outputs.published }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install .
+      # Statements do not change once they are published: the pages that an
+      # earlier run downloaded are kept, and only the calendars and what is
+      # new are asked for again.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/cbdiff
+          key: statements-${{ github.run_id }}
+          restore-keys: statements-
+      - name: Build
+        run: cbdiff site site --since 2021
+      - name: Check every page and every link between them
+        run: python .github/scripts/check_report.py site
+      # Each file is printed gzip-compressed and base64-encoded between two
+      # marker lines, after a line with its SHA-256 and size.
+      - name: Print
+        if: ${{ inputs.print != '' }}
+        env:
+          PAGES: ${{ inputs.print }}
+        run: |
+          cd site
+          for file in $PAGES; do
+            echo "$(sha256sum < "$file" | cut -d' ' -f1)  $(wc -c < "$file") bytes  $file"
+            echo "-----BEGIN $file-----"
+            gzip -9 -c "$file" | base64 -w 76
+            echo "-----END $file-----"
+          done
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      # Publishing needs GitHub Pages to be on and set to deploy from a
+      # workflow. Anything else is said here, and the deployment is left out.
+      - name: Is GitHub Pages on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(curl --silent --output pages.json --write-out '%{http_code}' \
+            --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
+          if [ "$status" = 404 ]; then
+            echo "::notice::GitHub Pages is off: the site was built and checked, not published. To publish it, set Settings > Pages > Source to GitHub Actions."
+          elif [ "$status" != 200 ]; then
+            echo "::error::Could not ask whether GitHub Pages is on (HTTP $status)."
+            cat pages.json
+            exit 1
+          elif [ "$(jq --raw-output .build_type pages.json)" != workflow ]; then
+            echo "::warning::GitHub Pages deploys from a branch: the site was built and checked, not published. To publish it, set Settings > Pages > Source to GitHub Actions."
+          else
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: build
+    if: ${{ needs.build.outputs.published == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
