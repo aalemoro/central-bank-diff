@@ -139,7 +139,7 @@ def test_html_and_json_are_two_forms_of_one_output(tmp_path, capsys):
 def test_html_goes_with_a_comparison_not_with_a_list(tmp_path, capsys):
     path = tmp_path / "report.html"
     output = fails(capsys, "fomc", "--list", "--html", str(path), *RECORDED)
-    assert "--html goes with a comparison, not with --list" in output.err
+    assert "--html goes with a comparison or with --timeline, not with --list" in output.err
     assert not path.exists()
 
 

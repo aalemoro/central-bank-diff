@@ -201,11 +201,84 @@ def test_timeline_and_list_exclude_each_other(capsys):
 
 
 @pytest.mark.parametrize("option", [["--tone"], ["--html", "page.html"]])
-def test_tone_and_html_go_with_a_comparison(capsys, tmp_path, monkeypatch, option):
+def test_tone_and_html_do_not_go_with_a_list(capsys, tmp_path, monkeypatch, option):
     monkeypatch.chdir(tmp_path)
-    error = fails(capsys, "ecb", *FROM_JULY, *option)
-    assert f"{option[0]} goes with a comparison, not with --timeline" in error
+    error = fails(capsys, "ecb", "--list", *RECORDED, *option)
+    assert f"{option[0]} goes with a comparison or with --timeline, not with --list" in error
     assert not (tmp_path / "page.html").exists()
+
+
+# --- with the tone ---------------------------------------------------------------
+
+
+def test_with_tone_each_line_ends_with_the_net_tone_of_its_statement(capsys):
+    lines = run(capsys, "fomc", *FROM_SEPTEMBER, "--tone")
+    assert lines[3:6] == [
+        "released    unchanged  modified  added  removed  total  new  gone  share new  cosine   tone",
+        "2026-10-28          6         3      2        1    173   65    23      37.6%   0.950  +1.00",
+        "2026-12-09          7         2      1        2    132   25    66      18.9%   0.956  +1.00",
+    ]
+    # Without the tone the table is as it was.
+    assert [line[: -len("   tone")] for line in lines[3:6]] == run(capsys, "fomc", *FROM_SEPTEMBER)[3:6]
+
+
+def test_the_tone_of_a_line_is_the_tone_of_the_later_statement_of_that_pair(capsys):
+    lines = run(capsys, "ecb", *FROM_JULY, "--tone")
+    tones = {line.split()[0]: line.split()[-1] for line in lines[4:6]}
+    for day, earlier in (("2026-09-10", "2026-07-23"), ("2026-10-29", "2026-09-10")):
+        table = run(capsys, "ecb", earlier, day, *RECORDED, "--tone")
+        (row,) = [line for line in table if line.startswith(day)]
+        assert row.split()[-1] == tones[day]
+
+
+def test_json_with_tone_counts_the_phrases_of_each_statement(capsys):
+    steps = json.loads("\n".join(run(capsys, "ecb", *FROM_JULY, "--tone", "--json")))
+    pair = json.loads("\n".join(run(capsys, "ecb", "2026-09-10", "2026-10-29", *RECORDED, "--tone", "--json")))
+    later = pair["tone"]["after"]
+    assert steps[1]["tone"] == {"hawkish": later["hawkish"], "dovish": later["dovish"], "net": later["net"]}
+    assert "tone" not in json.loads("\n".join(run(capsys, "ecb", *FROM_JULY, "--json")))[0]
+
+
+def test_a_word_list_of_ones_own_counts_the_tone_of_the_timeline(capsys, tmp_path):
+    words = tmp_path / "words.ini"
+    words.write_text("[inflation]\nterms = inflation\nhawkish = elevated\ndovish = eased\n", encoding="utf-8")
+    lines = run(capsys, "fomc", *FROM_SEPTEMBER, "--tone", "--lexicon", str(words))
+    assert lines[3].endswith("  tone")
+
+
+# --- as a page -------------------------------------------------------------------
+
+
+def test_html_writes_the_timeline_as_a_page_and_says_where(capsys, tmp_path, read_page):
+    path = tmp_path / "timeline.html"
+    assert run(capsys, "fomc", *FROM_SEPTEMBER, "--html", str(path)) == [f"wrote {path}"]
+    page = read_page(path.read_text(encoding="utf-8"))
+    assert page.one("h1").text() == "Timeline of FOMC statements, 16 September to 9 December 2026"
+    lines = page.one("table", "timeline").all("tr", "step")
+    # The latest first, each line named by its day and leading to its statement.
+    assert [(line.one("th").text(), line.one("th").one("a").attrs["href"]) for line in lines] == [
+        ("9 Dec 2026", f"{FOMC}/monetary20261209a.htm"),
+        ("28 Oct 2026", f"{FOMC}/monetary20261028a.htm"),
+    ]
+    assert [[cell.text() for cell in line.all("td")[1:]] for line in lines] == [
+        ["7 of 10", "132", "18.9%", "0.956"],
+        ["6 of 11", "173", "37.6%", "0.950"],
+    ]
+    assert "Source: Board of Governors of the Federal Reserve System." in page.one("footer").text()
+
+
+def test_the_page_has_the_tone_only_when_it_is_asked_for(capsys, tmp_path, read_page):
+    path = tmp_path / "timeline.html"
+    run(capsys, "ecb", *FROM_JULY, "--tone", "--html", str(path))
+    page = read_page(path.read_text(encoding="utf-8"))
+    heads = [head.text() for head in page.one("table", "timeline").one("thead").all("th")]
+    assert heads == ["released", "unchanged", "words", "new", "cosine", "tone"]
+    run(capsys, "ecb", *FROM_JULY, "--html", str(path))
+    assert "tone" not in read_page(path.read_text(encoding="utf-8")).one("thead").text()
+
+
+def test_html_and_json_exclude_each_other_on_a_timeline(capsys, tmp_path):
+    assert "not allowed with" in fails(capsys, "fomc", *FROM_SEPTEMBER, "--json", "--html", str(tmp_path / "t.html"))
 
 
 def test_since_goes_with_a_list_or_a_timeline(capsys):

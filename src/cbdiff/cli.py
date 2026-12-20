@@ -23,13 +23,15 @@ from pathlib import Path
 from typing import Protocol
 
 from . import __version__, ecb, fomc
-from ._html import MONTHS
+from ._days import day as _day
+from ._days import days as _days
+from ._days import short_day as _short_day
 from .diff import Change, diff_statements, diff_words
 from .fetch import FetchError, Fetcher, default_cache_dir
-from .report import Side, render_html
+from .report import Side, Step, render_html, render_timeline_html
 from .statement import Meeting, Statement
-from .timeline import Turnover, measure_turnover
-from .tone import Lexicon, Phrase, Tone, compare_tone, load_lexicon, tone_table
+from .timeline import Turnover, mean_turnover, measure_turnover
+from .tone import Lexicon, Phrase, Tone, compare_tone, load_lexicon, net_figure, tone_table
 
 _KINDS = ("unchanged", "modified", "added", "removed")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -37,7 +39,6 @@ _YEAR = re.compile(r"\d{4}")
 _RED, _GREEN, _RESET = "\x1b[31m", "\x1b[32m", "\x1b[0m"
 # How a phrase is marked in the list under the tone table, and its colour.
 _PHRASE_MARKS = {"unchanged": (" ", ""), "removed": ("-", _RED), "added": ("+", _GREEN)}
-_MONTH_NAMES = {number: name.capitalize() for name, number in MONTHS.items()}
 
 
 class _Calendar(Protocol):
@@ -163,13 +164,17 @@ def render_tone(
     return "\n".join(lines)
 
 
-def render_timeline(title: str, steps: list[tuple[Meeting, Meeting, Turnover]]) -> str:
+def render_timeline(
+    title: str, steps: list[tuple[Meeting, Meeting, Turnover]], tones: list[Tone] | None = None
+) -> str:
     """One line for each statement after the first: how it differs from the one before it.
 
     Sentences are counted by what happened to them. ``total`` is the length
     of the statement in words, ``new`` the words the one before did not have
     and ``gone`` the words of the one before that are no longer there;
     ``share new`` is ``new`` over ``total``. The last line averages the rows.
+    With ``tones``, one for the statement of each line, a last column gives
+    its net tone.
     """
     columns = ("unchanged", "modified", "added", "removed", "total", "new", "gone", "share new", "cosine")
     rows = [
@@ -186,6 +191,9 @@ def render_timeline(title: str, steps: list[tuple[Meeting, Meeting, Turnover]]) 
         )
         for _, _, turnover in steps
     ]
+    if tones is not None:
+        columns += ("tone",)
+        rows = [(*row, net_figure(tone.net)) for row, tone in zip(rows, tones)]
     widths = [max(len(label), *(len(row[index]) for row in rows)) for index, label in enumerate(columns)]
     date_width = len("2026-12-09")
 
@@ -198,10 +206,9 @@ def render_timeline(title: str, steps: list[tuple[Meeting, Meeting, Turnover]]) 
     groups = f"{groups:<{header.index('total')}}words"
     lines = [f"{title}: each one set against the one before it, starting from {steps[0][0].date}", "", groups, header]
     lines += [line(after.date.isoformat(), row) for (_, after, _), row in zip(steps, rows)]
-    shares = [turnover.new for _, _, turnover in steps if turnover.new is not None]
-    cosine = sum(turnover.cosine for _, _, turnover in steps) / len(steps)
+    share, cosine = mean_turnover(turnover for _, _, turnover in steps)
     count = f"{len(steps)} comparisons: on average " if len(steps) > 1 else "1 comparison: "
-    new = f"{sum(shares) / len(shares):.1%} of the words are new, and " if shares else ""
+    new = "" if share is None else f"{share:.1%} of the words are new, and "
     lines += ["", f"{count}{new}the cosine is {cosine:.3f}"]
     return "\n".join(lines)
 
@@ -275,7 +282,8 @@ def _statements(source: _Source, arguments: list[str]) -> int:
         action="store_true",
         help=(
             f"set each of the {source.many} that --list shows against the one before it: sentences unchanged, "
-            "modified, added and removed, words new and gone, and the cosine similarity of the two texts"
+            "modified, added and removed, words new and gone, and the cosine similarity of the two texts. "
+            "With --tone, the net tone of each one too; with --html FILE, as a page that draws every line"
         ),
     )
     parser.add_argument(
@@ -285,14 +293,7 @@ def _statements(source: _Source, arguments: list[str]) -> int:
         help="with --list or --timeline: where to start, a year as YYYY or a day as YYYY-MM-DD",
     )
     _add_diff_options(parser)
-    parser.add_argument(
-        "--cache-dir",
-        type=Path,
-        help="where downloaded pages are kept (default: $CBDIFF_CACHE_DIR, $XDG_CACHE_HOME/cbdiff or ~/.cache/cbdiff)",
-    )
-    network = parser.add_mutually_exclusive_group()
-    network.add_argument("--offline", action="store_true", help="use only pages that are already in the cache")
-    network.add_argument("--refresh", action="store_true", help="download pages again even when they are cached")
+    _add_cache_options(parser)
     args = parser.parse_args(arguments)
     if len(args.dates) > 2:
         parser.error("at most two dates")
@@ -302,20 +303,13 @@ def _statements(source: _Source, arguments: list[str]) -> int:
         parser.error("--timeline takes no dates: --since says where it starts")
     if args.since is not None and not (args.list or args.timeline):
         parser.error("--since goes with --list or --timeline")
-    other = "--list" if args.list else "--timeline" if args.timeline else None
-    if args.tone and other:
-        parser.error(f"--tone goes with a comparison, not with {other}")
-    if args.html is not None and other:
-        parser.error(f"--html goes with a comparison, not with {other}")
+    if args.tone and args.list:
+        parser.error("--tone goes with a comparison or with --timeline, not with --list")
+    if args.html is not None and args.list:
+        parser.error("--html goes with a comparison or with --timeline, not with --list")
     lexicon = _word_list(parser, args)
 
-    pages = Fetcher(
-        args.cache_dir or default_cache_dir(),
-        offline=args.offline,
-        refresh=args.refresh,
-        delay=source.delay,
-        report=_announce if sys.stderr.isatty() else None,
-    )
+    pages = _fetcher(args, source)
     try:
         calendar = source.calendar(pages)
         if args.list:
@@ -326,19 +320,18 @@ def _statements(source: _Source, arguments: list[str]) -> int:
                 _emit("\n".join(f"{meeting.date}  {meeting.url}" for meeting in meetings))
             return 0
         if args.timeline:
-            steps = _steps(source, pages, _listed(source, calendar, args.since), args.since, args.threshold)
-            if args.json:
-                _emit(_to_json([_step_as_json(*step) for step in steps]))
-            else:
-                _emit(render_timeline(source.title, steps))
-            return 0
-        before, after = _select(source, calendar, args.dates)
-        changes = diff_statements(
-            _text(source, pages, before), _text(source, pages, after), threshold=args.threshold
-        )
+            pairs = _pairs(source, pages, _listed(source, calendar, args.since), args.since, args.threshold)
+        else:
+            before, after = _select(source, calendar, args.dates)
+            changes = diff_statements(
+                _text(source, pages, before), _text(source, pages, after), threshold=args.threshold
+            )
     except (FetchError, ValueError) as error:
         parser.exit(2, f"cbdiff: {error}\n")
 
+    if args.timeline:
+        _timeline(parser, args, source, pairs, lexicon)
+        return 0
     result = {
         "before": _describe(before),
         "after": _describe(after),
@@ -359,6 +352,49 @@ def _statements(source: _Source, arguments: list[str]) -> int:
     }
     _report(parser, args, changes, lexicon, labels, result, page, header="\n".join(header) + "\n")
     return 0
+
+
+def _timeline(
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+    source: _Source,
+    pairs: list[tuple[Meeting, Meeting, list[Change]]],
+    lexicon: Lexicon | None,
+) -> None:
+    """Print a timeline as a table or as JSON, or write it as a page, with the tone of each statement when asked."""
+    if args.html is not None:
+        html = render_timeline_html(
+            [
+                Step(Side(_day(before.date), before.url), Side(_day(after.date), after.url), changes, _short_day(after.date))
+                for before, after, changes in pairs
+            ],
+            title=f"Timeline of {source.title}, {_days(pairs[0][0].date, pairs[-1][1].date)}",
+            threshold=args.threshold,
+            credit=source.publisher,
+            lexicon=lexicon,
+            word_list=None if args.lexicon is None else str(args.lexicon),
+        )
+        _write(parser, args.html, html)
+        return
+    steps = [(before, after, measure_turnover(changes)) for before, after, changes in pairs]
+    tones = None if lexicon is None else [compare_tone(changes, lexicon)[1] for _, _, changes in pairs]
+    if args.json:
+        described = [_step_as_json(*step) for step in steps]
+        for step, tone in zip(described, tones or []):
+            step["tone"] = {"hawkish": tone.hawkish, "dovish": tone.dovish, "net": tone.net}
+        _emit(_to_json(described))
+    else:
+        _emit(render_timeline(source.title, steps, tones))
+
+
+def _write(parser: argparse.ArgumentParser, path: Path, html: str) -> None:
+    """Write a page and say where it is."""
+    try:
+        # The same bytes on every system: UTF-8, as the page declares, and Unix line ends.
+        path.write_text(html, encoding="utf-8", newline="\n")
+    except OSError as error:
+        parser.exit(2, f"cbdiff: {error}\n")
+    _emit(f"wrote {path}")
 
 
 def _report(
@@ -386,12 +422,7 @@ def _report(
             word_list=None if args.lexicon is None else str(args.lexicon),
             **page,
         )
-        try:
-            # The same bytes on every system: UTF-8, as the page declares, and Unix line ends.
-            args.html.write_text(html, encoding="utf-8", newline="\n")
-        except OSError as error:
-            parser.exit(2, f"cbdiff: {error}\n")
-        _emit(f"wrote {args.html}")
+        _write(parser, args.html, html)
         return
     tone = compare_tone(changes, lexicon) if lexicon is not None else None
     if args.json:
@@ -406,6 +437,27 @@ def _report(
     _emit(output)
 
 
+def _add_cache_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--cache-dir",
+        type=Path,
+        help="where downloaded pages are kept (default: $CBDIFF_CACHE_DIR, $XDG_CACHE_HOME/cbdiff or ~/.cache/cbdiff)",
+    )
+    network = parser.add_mutually_exclusive_group()
+    network.add_argument("--offline", action="store_true", help="use only pages that are already in the cache")
+    network.add_argument("--refresh", action="store_true", help="download pages again even when they are cached")
+
+
+def _fetcher(args: argparse.Namespace, source: _Source) -> Fetcher:
+    return Fetcher(
+        args.cache_dir or default_cache_dir(),
+        offline=args.offline,
+        refresh=args.refresh,
+        delay=source.delay,
+        report=_announce if sys.stderr.isatty() else None,
+    )
+
+
 def _add_diff_options(parser: argparse.ArgumentParser) -> None:
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true", help="print the result as JSON")
@@ -413,7 +465,7 @@ def _add_diff_options(parser: argparse.ArgumentParser) -> None:
         "--html",
         type=Path,
         metavar="FILE",
-        help="write the comparison to FILE as a web page that needs nothing else, and print only where it is",
+        help="write the result to FILE as a web page that needs nothing else, and print only where it is",
     )
     parser.add_argument(
         "--threshold",
@@ -430,7 +482,10 @@ def _add_diff_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--tone",
         action="store_true",
-        help="after the comparison, count the hawkish and dovish phrases of both statements and list them",
+        help=(
+            "after the comparison, count the hawkish and dovish phrases of both statements and list them; "
+            "with --timeline, give the net tone of each statement"
+        ),
     )
     parser.add_argument(
         "--lexicon",
@@ -475,20 +530,6 @@ def _since(text: str) -> int | dt.date:
         raise argparse.ArgumentTypeError(f"not a year or a day: {text!r} (use YYYY or YYYY-MM-DD)") from None
 
 
-def _day(date: dt.date) -> str:
-    """A day as the report writes it: 9 December 2026."""
-    return f"{date.day} {_MONTH_NAMES[date.month]} {date.year}"
-
-
-def _days(earlier: dt.date, later: dt.date) -> str:
-    """Two days, leaving out of the first what it shares with the second."""
-    if earlier.year != later.year:
-        return f"{_day(earlier)} to {_day(later)}"
-    if earlier.month != later.month:
-        return f"{earlier.day} {_MONTH_NAMES[earlier.month]} to {_day(later)}"
-    return f"{earlier.day} to {_day(later)}"
-
-
 def _listed(source: _Source, calendar: _Calendar, since: int | dt.date | None) -> list[Meeting]:
     """What ``--list`` shows: the statements from ``since`` on, a year or a day, oldest first."""
     years = calendar.years()
@@ -508,10 +549,10 @@ def _listed(source: _Source, calendar: _Calendar, since: int | dt.date | None) -
     return meetings
 
 
-def _steps(
+def _pairs(
     source: _Source, pages: Fetcher, meetings: list[Meeting], since: int | dt.date | None, threshold: float
-) -> list[tuple[Meeting, Meeting, Turnover]]:
-    """Each of ``meetings`` after the first with the one before it and how much it changed."""
+) -> list[tuple[Meeting, Meeting, list[Change]]]:
+    """Each of ``meetings`` after the first with the one before it and the comparison of the two."""
     if not meetings:
         raise _nothing_found(source)
     if len(meetings) < 2:
@@ -522,7 +563,7 @@ def _steps(
         )
     texts = [_text(source, pages, meeting) for meeting in meetings]
     return [
-        (before, after, measure_turnover(diff_statements(earlier, later, threshold=threshold)))
+        (before, after, diff_statements(earlier, later, threshold=threshold))
         for before, after, earlier, later in zip(meetings, meetings[1:], texts, texts[1:])
     ]
 
