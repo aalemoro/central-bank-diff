@@ -40,8 +40,10 @@ jobs:
           cbdiff fomc --timeline --since 2026
           cbdiff fomc --timeline --since 2026-09-16
           cbdiff fomc --timeline --since 2026 --json > /dev/null
-      - name: The page written by --html
-        run: python .github/scripts/check_report.py fomc.html
+          cbdiff fomc --timeline --tone --since 2026
+          cbdiff fomc --timeline --tone --html fomc-timeline.html
+      - name: The pages written by --html
+        run: python .github/scripts/check_report.py fomc.html fomc-timeline.html
       - name: Every statement on the calendar
         run: |
           python - <<'EOF'
@@ -89,12 +91,14 @@ jobs:
           name: pages-fomc
           path: ~/.cache/cbdiff
           retention-days: 7
-      # The report on the two latest statements, to download from the run's page.
+      # The report on the two latest statements and the timeline, to download from the run's page.
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
           name: report-fomc
-          path: fomc.html
+          path: |
+            fomc.html
+            fomc-timeline.html
           if-no-files-found: ignore
           retention-days: 7
 
@@ -124,8 +128,10 @@ jobs:
           cbdiff ecb --timeline
           cbdiff ecb --timeline --since 2026-07-23
           cbdiff ecb --timeline --json > /dev/null
-      - name: The page written by --html
-        run: python .github/scripts/check_report.py ecb.html
+          cbdiff ecb --timeline --tone
+          cbdiff ecb --timeline --tone --html ecb-timeline.html
+      - name: The pages written by --html
+        run: python .github/scripts/check_report.py ecb.html ecb-timeline.html
       # Five seconds between requests, as the site's robots.txt asks: a year
       # of decisions takes under a minute, all of them since 1999 about half
       # an hour.
@@ -210,11 +216,13 @@ jobs:
           name: pages-ecb
           path: ~/.cache/cbdiff
           retention-days: 7
-      # The report on the two latest decisions, with their tone.
+      # The report on the two latest decisions, with their tone, and the timeline.
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
           name: report-ecb
-          path: ecb.html
+          path: |
+            ecb.html
+            ecb-timeline.html
           if-no-files-found: ignore
           retention-days: 7

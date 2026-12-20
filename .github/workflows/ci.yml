@@ -54,19 +54,23 @@ jobs:
           cbdiff fomc --timeline --since 2026-09-16 --offline --cache-dir tests/fixtures
           cbdiff ecb --timeline --since 2026-07-23 --offline --cache-dir tests/fixtures
           cbdiff fomc --timeline --since 2026-09-16 --offline --cache-dir tests/fixtures --json > /dev/null
+          cbdiff ecb --timeline --tone --since 2026-07-23 --offline --cache-dir tests/fixtures
+          cbdiff fomc --timeline --since 2026-09-16 --offline --cache-dir tests/fixtures --html timeline.html
+          cbdiff site site --since 2026-09-10 --offline --cache-dir tests/fixtures
           cbdiff --version
-      # A whole document that loads nothing, with every sentence in it.
-      - name: The page written by --html
-        run: python .github/scripts/check_report.py ecb.html
+      # Whole documents that load nothing, with every sentence or every line
+      # in them, and no link between the pages of the site that leads nowhere.
+      - name: The pages written by --html and by `cbdiff site`
+        run: python .github/scripts/check_report.py ecb.html timeline.html site
       - name: Command shown in tests/fixtures/README.md
         run: cbdiff fomc 2026-12-09 --offline --cache-dir tests/fixtures
       - name: Development install
         run: pip install -e ".[dev]"
       - name: Tests
         run: pytest
-      # The word list and the styles of the HTML report are package data: a
-      # copy installed from a wheel has to find them with the source tree out
-      # of reach.
+      # The word list and the styles of the pages are package data: a copy
+      # installed from a wheel has to find them with the source tree out of
+      # reach. The recorded pages are read from the checkout, as a cache.
       - name: Package data in an installed copy
         run: |
           pip wheel --no-deps --wheel-dir dist .
@@ -76,7 +80,8 @@ jobs:
           cd "$RUNNER_TEMP"
           python -c "from cbdiff import score_tone; assert score_tone('Inflation remains elevated.').hawkish == 1"
           cbdiff before.txt after.txt --tone --html installed.html
-          python check_report.py installed.html
+          cbdiff site installed-site --since 2026-09-10 --offline --cache-dir "$GITHUB_WORKSPACE/tests/fixtures"
+          python check_report.py installed.html installed-site
       # The one-line install of the README, in an environment of its own. It
       # takes the main branch as GitHub has it, which is this commit or a later one.
       - name: Install from GitHub, as in the README
