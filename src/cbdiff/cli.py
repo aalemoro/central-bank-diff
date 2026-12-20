@@ -6,6 +6,7 @@ from the European Central Bank. With ``--tone`` each of them also counts the
 hawkish and dovish phrases of the two statements, and with ``--html FILE``
 each writes the comparison as a web page. ``cbdiff fomc --timeline`` and
 ``cbdiff ecb --timeline`` set every statement against the one before it.
+``cbdiff site DIR`` writes all of it as a site of static pages.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from ._days import short_day as _short_day
 from .diff import Change, diff_statements, diff_words
 from .fetch import FetchError, Fetcher, default_cache_dir
 from .report import Side, Step, render_html, render_timeline_html
+from .site import Publisher, build_site
 from .statement import Meeting, Statement
 from .timeline import Turnover, mean_turnover, measure_turnover
 from .tone import Lexicon, Phrase, Tone, compare_tone, load_lexicon, net_figure, tone_table
@@ -55,6 +57,7 @@ class _Source:
 
     command: str
     site: str
+    bank: str  # heads its part of a site
     publisher: str  # who is credited for the text
     title: str  # heads the comparison
     one: str  # a single statement, in messages
@@ -72,6 +75,7 @@ _SOURCES = {
     "fomc": _Source(
         command="fomc",
         site="federalreserve.gov",
+        bank="Federal Reserve",
         publisher="Board of Governors of the Federal Reserve System",
         title="FOMC statements",
         one="FOMC statement",
@@ -87,6 +91,7 @@ _SOURCES = {
     "ecb": _Source(
         command="ecb",
         site="ecb.europa.eu",
+        bank="European Central Bank",
         publisher="European Central Bank",
         title="ECB monetary policy decisions",
         one="ECB monetary policy decision",
@@ -217,6 +222,8 @@ def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else list(argv)
     if arguments and arguments[0] in _SOURCES:
         return _statements(_SOURCES[arguments[0]], arguments[1:])
+    if arguments and arguments[0] == "site":
+        return _site(arguments[1:])
     return _files(arguments)
 
 
@@ -226,7 +233,8 @@ def _files(arguments: list[str]) -> int:
         description="Sentence-level diff between two central-bank policy statements.",
         epilog=(
             "To compare statements straight from the Federal Reserve or the ECB, "
-            "see `cbdiff fomc --help` and `cbdiff ecb --help`."
+            "see `cbdiff fomc --help` and `cbdiff ecb --help`; for all of them as a site of "
+            "static pages, `cbdiff site --help`."
         ),
     )
     parser.add_argument("before", type=Path, help="earlier statement (plain-text file)")
@@ -435,6 +443,81 @@ def _report(
     if tone is not None:
         output += "\n\n" + render_tone(labels, *tone, color=color)
     _emit(output)
+
+
+def _site(arguments: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="cbdiff site",
+        description=(
+            "Write a site of static pages under DIR: a front page with the latest FOMC statement and the latest "
+            "ECB monetary policy decision set against the ones before them, and for each bank a timeline and a "
+            "page for every pair of consecutive statements, with their tone. The pages load nothing and link to "
+            "each other, so DIR/index.html opens from disk."
+        ),
+    )
+    parser.add_argument("directory", type=Path, metavar="DIR", help="where the pages are written; made if missing")
+    parser.add_argument(
+        "--since",
+        type=_since,
+        metavar="YEAR|DATE",
+        help=(
+            "the first statement of each bank, a year as YYYY or a day as YYYY-MM-DD "
+            "(default: what `cbdiff fomc --list` and `cbdiff ecb --list` show)"
+        ),
+    )
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=0.6,
+        help="minimum word similarity for two sentences to count as one modified sentence (default: 0.6)",
+    )
+    parser.add_argument(
+        "--lexicon",
+        type=Path,
+        metavar="FILE",
+        help="count the tone with the word list in FILE instead of the built-in one",
+    )
+    _add_cache_options(parser)
+    args = parser.parse_args(arguments)
+    try:
+        lexicon = load_lexicon(args.lexicon)
+        publishers = []
+        for source in _SOURCES.values():
+            pages = _fetcher(args, source)
+            meetings = _listed(source, source.calendar(pages), args.since)
+            if not meetings:
+                raise _nothing_found(source)
+            publishers.append(
+                Publisher(
+                    slug=source.command,
+                    name=source.bank,
+                    title=source.title,
+                    one=source.one,
+                    credit=source.publisher,
+                    meetings=meetings,
+                    texts=[_text(source, pages, meeting) for meeting in meetings],
+                )
+            )
+        written = build_site(
+            args.directory,
+            publishers,
+            threshold=args.threshold,
+            lexicon=lexicon,
+            word_list=None if args.lexicon is None else str(args.lexicon),
+        )
+    except (FetchError, OSError, ValueError) as error:
+        parser.exit(2, f"cbdiff: {error}\n")
+    lines = []
+    for publisher in publishers:
+        pairs = len(publisher.meetings) - 1
+        latest = _days(publisher.meetings[-2].date, publisher.meetings[-1].date)
+        lines.append(
+            f"{publisher.title}: 1 comparison, {latest}"
+            if pairs == 1
+            else f"{publisher.title}: {pairs} comparisons, the latest {latest}"
+        )
+    _emit("\n".join([*lines, f"wrote {len(written)} pages, starting from {written[0]}"]))
+    return 0
 
 
 def _add_cache_options(parser: argparse.ArgumentParser) -> None:
