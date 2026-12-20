@@ -1,0 +1,187 @@
+
+/* What a site adds to the report: where a page stands, the timeline and the
+   front page. The same two voices and the same two colours. */
+
+body.wide {
+  max-width: 69rem;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 2rem;
+  margin: -1.5rem 0 2.25rem var(--gutter);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.trail span {
+  margin: 0 0.3rem;
+}
+
+.turn a + a {
+  margin-left: 1.25rem;
+}
+
+/* --- the timeline: a line for each statement ------------------------------- */
+
+.timeline {
+  width: 100%;
+  margin-top: 2.5rem;
+  font-size: 0.8125rem;
+}
+
+.timeline th,
+.timeline td {
+  padding: 0.3rem 0 0.3rem 1.5rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.timeline thead th {
+  padding-bottom: 0.45rem;
+}
+
+.timeline tbody th {
+  width: var(--gutter);
+  min-width: var(--gutter);
+  padding: 0.3rem 1.25rem 0.3rem 0;
+  text-align: right;
+}
+
+.timeline tbody tr:first-child > * {
+  padding-top: 0.75rem;
+}
+
+.timeline .strip {
+  width: 100%;
+  padding-left: 0;
+}
+
+.timeline .ribbon {
+  gap: 1px;
+  min-width: 1.5rem;
+}
+
+.timeline .lane {
+  height: 0.5625rem;
+}
+
+.timeline .lane i {
+  height: 0.3125rem;
+}
+
+.timeline tr:hover .kept {
+  background: var(--muted);
+}
+
+/* --- the front page -------------------------------------------------------- */
+
+.lede {
+  max-width: var(--measure);
+  margin: -1rem 0 0.75rem;
+  font: 1.0625rem/1.7rem var(--serif);
+}
+
+.about {
+  max-width: var(--measure);
+  margin-bottom: 1.25rem;
+  color: var(--muted);
+}
+
+.series {
+  margin-top: 3.75rem;
+}
+
+.series > h2,
+.series > h3,
+.series > p,
+.series > .map {
+  margin-left: var(--gutter);
+}
+
+.series > h2 {
+  margin-bottom: 0.25rem;
+  font-size: 1.1875rem;
+  letter-spacing: -0.006em;
+}
+
+.pair {
+  margin-bottom: 1.5rem;
+  color: var(--muted);
+}
+
+.tone-line {
+  color: var(--muted);
+}
+
+.series > .comparison {
+  margin-top: 1.5rem;
+}
+
+.more {
+  margin-top: 0.875rem;
+}
+
+.series > h3 {
+  margin-top: 2.5rem;
+  margin-bottom: 0;
+  font: 600 0.875rem/1.5 var(--sans);
+}
+
+.series > .timeline {
+  margin-top: 0.25rem;
+}
+
+/* --- narrower screens and paper -------------------------------------------- */
+
+@media (max-width: 68rem) {
+  .timeline .s {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  nav {
+    margin-top: -0.5rem;
+  }
+
+  .timeline .w {
+    display: none;
+  }
+
+  .timeline tbody th,
+  .timeline thead th:first-child {
+    width: auto;
+    min-width: 0;
+    padding-right: 0.75rem;
+    text-align: left;
+  }
+
+  .timeline th,
+  .timeline td {
+    padding-left: 0.75rem;
+  }
+
+  .timeline .strip {
+    padding-left: 0;
+  }
+}
+
+@media print {
+  nav,
+  .more {
+    display: none;
+  }
+
+  .timeline tr,
+  .series > .comparison {
+    break-inside: avoid;
+  }
+
+  .timeline .s,
+  .timeline .w {
+    display: table-cell;
+  }
+}
