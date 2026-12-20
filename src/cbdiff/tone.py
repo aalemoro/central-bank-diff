@@ -176,15 +176,16 @@ def tone_table(labels: tuple[str, str], before: Tone, after: Tone) -> list[tuple
     without phrases. The change in ``net`` is the difference of the two
     figures as printed, so that the table adds up.
     """
-    rows = [(label, str(tone.hawkish), str(tone.dovish), _net(tone.net)) for label, tone in zip(labels, (before, after))]
+    rows = [(label, str(tone.hawkish), str(tone.dovish), net_figure(tone.net)) for label, tone in zip(labels, (before, after))]
     change = "n/a"
     if before.net is not None and after.net is not None:
-        change = _net(round(after.net, 2) - round(before.net, 2))
+        change = net_figure(round(after.net, 2) - round(before.net, 2))
     rows.append(("change", _signed(after.hawkish - before.hawkish), _signed(after.dovish - before.dovish), change))
     return rows
 
 
-def _net(value: float | None) -> str:
+def net_figure(value: float | None) -> str:
+    """A net tone as it is printed: two decimals and a sign, ``n/a`` without phrases."""
     if value is None:
         return "n/a"
     return "0.00" if abs(value) < 0.005 else f"{value:+.2f}"

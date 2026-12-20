@@ -91,6 +91,20 @@ def measure_turnover(changes: Iterable[Change]) -> Turnover:
     )
 
 
+def mean_turnover(turnovers: Iterable[Turnover]) -> tuple[float | None, float | None]:
+    """The mean share of new words and the mean cosine of several comparisons.
+
+    The share is averaged over the statements that have words, and is
+    ``None`` when none has; both are ``None`` without comparisons.
+    """
+    turnovers = list(turnovers)
+    shares = [turnover.new for turnover in turnovers if turnover.new is not None]
+    return (
+        sum(shares) / len(shares) if shares else None,
+        sum(turnover.cosine for turnover in turnovers) / len(turnovers) if turnovers else None,
+    )
+
+
 def cosine_similarity(a: str, b: str) -> float:
     """Cosine similarity of the word counts of two texts, in [0, 1].
 

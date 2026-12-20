@@ -1,6 +1,7 @@
 import pytest
 
 from cbdiff import Turnover, cosine_similarity, diff_statements, measure_turnover
+from cbdiff.timeline import mean_turnover
 
 HOLD = "Inflation remains elevated. The Committee decided to maintain the target range. Risks are balanced."
 RAISE = "Inflation remains elevated. The Committee decided to raise the target range. Risks are balanced."
@@ -108,3 +109,26 @@ def test_turnover_carries_the_cosine_of_the_two_statements():
     assert measured(HOLD, RAISE).cosine == pytest.approx(cosine_similarity(HOLD, RAISE))
     # Twelve of the thirteen distinct words are shared, and "the" occurs twice on both sides.
     assert measured(HOLD, RAISE).cosine == pytest.approx(15 / 16)
+
+
+# --- several comparisons -----------------------------------------------------
+
+
+def test_the_mean_of_several_comparisons():
+    same, raised = measured(HOLD, HOLD), measured(HOLD, RAISE)
+    share, cosine = mean_turnover([same, raised])
+    assert share == pytest.approx((0 + 1 / 14) / 2)
+    assert cosine == pytest.approx((1 + 15 / 16) / 2)
+
+
+def test_the_mean_share_leaves_out_a_statement_without_words():
+    emptied = measure_turnover(diff_statements(HOLD, ""))
+    assert emptied.new is None
+    share, cosine = mean_turnover([emptied, measured(HOLD, RAISE)])
+    assert share == pytest.approx(1 / 14)
+    assert cosine == pytest.approx((0 + 15 / 16) / 2)
+    assert mean_turnover([emptied]) == (None, 0.0)
+
+
+def test_there_is_no_mean_of_no_comparisons():
+    assert mean_turnover([]) == (None, None)
