@@ -55,7 +55,9 @@ The HTML report (`--html`) is new as well and has been looked at in one browser 
 
 The timeline (`--timeline`) is the newest part. Its two figures are simple and each misses things: see [Limits of the timeline](#limits-of-the-timeline).
 
-Still to come: a public site with the latest comparison for both banks and the timeline, and an interface for AI agents. See [ROADMAP.md](ROADMAP.md).
+`cbdiff site` writes a site of static pages for both banks, and the `Site` workflow builds it from the live sites on working days. It is published once GitHub Pages is switched on for this repository; until then each run keeps it as a download. See [Site](#site).
+
+Still to come: an interface for AI agents. See [ROADMAP.md](ROADMAP.md).
 
 ## Install
 
@@ -286,6 +288,12 @@ The two figures answer different questions. In October 2026 more than a third of
 
 `--since` takes a year or a day. Without it, `cbdiff fomc --timeline` covers every statement on the Federal Reserve's calendar page and `cbdiff ecb --timeline` the decisions of the latest two years, the same ones that `--list` shows. The first run downloads each of those pages once, one second apart for the Federal Reserve and five seconds apart for the ECB. After that the timeline is computed from the cache.
 
+**With the tone, and as a page.** `--tone` adds a last column with the net tone of each statement, counted as under [Tone](#tone): `+1.00` for both lines above. `--html FILE` writes the timeline as a web page instead of printing it: one line per statement, the latest first, each with a map of the two statements drawn like the one at the top of the HTML report, and the same figures beside it.
+
+```bash
+cbdiff fomc --timeline --since 2026-09-16 --html timeline.html
+```
+
 ### The series on 19 December 2026
 
 The `Live sources` workflow prints both timelines in full. In its [run of 19 December 2026](https://github.com/aalemoro/central-bank-diff/actions/runs/50450491240), the 48 statements on the Federal Reserve's calendar page, from January 2021 to December 2026, gave 47 comparisons. This table averages the lines of each year:
@@ -306,6 +314,24 @@ The `Live sources` workflow prints both timelines in full. In its [run of 19 Dec
 
 **Set against Acosta and Meade (2015).** Their note computes the cosine similarity of consecutive FOMC statements from May 1999 to December 2014 on three versions of the text. On the raw one, from which they remove only the punctuation, the paragraphs on the vote and the paragraphs on the discount rate, the similarity averages 0.93 over the whole period: 0.86 up to mid-2003, 0.94 from mid-2003 to mid-2007, and about 0.8 for the statement of December 2008. After they remove stop words, join phrases and stem the words, that statement scores about 0.5, and with TF-IDF weights almost 0.1. The cosine of `cbdiff` is the first of the three, on text that keeps the paragraph on the vote. It averages 0.977 from 2021 to 2026. The two periods do not overlap, because `cbdiff` does not read statements before 2021 yet: this puts one figure beside another and replicates nothing.
 
+## Site
+
+`cbdiff site DIR` writes everything above as a set of static pages for both banks: a front page with the latest FOMC statement and the latest ECB decision, each set against the one before it, and for each bank a timeline page and a page for every pair of consecutive statements, with their tone. The pages link to each other with relative addresses and load nothing, so `DIR/index.html` opens from disk and the directory can be served from anywhere. On the pages recorded in this repository:
+
+```bash
+cbdiff site site --since 2026-09-10 --offline --cache-dir tests/fixtures
+```
+
+```text
+FOMC statements: 2 comparisons, the latest 28 October to 9 December 2026
+ECB monetary policy decisions: 1 comparison, 10 September to 29 October 2026
+wrote 6 pages, starting from site/index.html
+```
+
+That gives `site/index.html`, `site/fomc/index.html` and `site/ecb/index.html` (the two timelines), and a page for each comparison, named after the later statement: `site/fomc/2026-10-28.html`, `site/fomc/2026-12-09.html` and `site/ecb/2026-10-29.html`. `--since` works as for the timeline; without it, each bank starts where `--list` does.
+
+The [`Site` workflow](.github/workflows/site.yml) runs `cbdiff site site --since 2021` against the live sites on working days at 13:40 and 19:40 UTC, after the ECB's and the FOMC's release times, at every push that changes the package, and when started by hand. It checks every page and every link between them, then hands the pages to GitHub Pages as an artifact, so the workflow commits nothing. Statements downloaded by an earlier run are kept in the Actions cache, so a run asks the banks only for their calendars and for what is new. While GitHub Pages is off, the job says so in a notice and the site stays a download on the run's page (artifact `github-pages`).
+
 ## Commands
 
 | Command | What it does |
@@ -317,6 +343,8 @@ The `Live sources` workflow prints both timelines in full. In its [run of 19 Dec
 | `cbdiff fomc --list --since 2025` | List the statements from that year on. `--since` also takes a day, as `2026-09-16` |
 | `cbdiff fomc --timeline` | Set every statement on the calendar page against the one before it and print one line for each. See [Timeline](#timeline) |
 | `cbdiff fomc --timeline --since 2026` | The same, starting from the first statement of that year or from a day |
+| `cbdiff fomc --timeline --tone` | The same, with the net tone of each statement in a last column |
+| `cbdiff fomc --timeline --html FILE` | Write the timeline to `FILE` as a web page instead of printing it |
 | `cbdiff ecb` | Compare the latest ECB monetary policy decision with the one before it |
 | `cbdiff ecb 2026-09-10` | Compare the decision released on that day with the one before it |
 | `cbdiff ecb 2026-07-23 2026-10-29` | Compare two decisions chosen by release day |
@@ -324,22 +352,24 @@ The `Live sources` workflow prints both timelines in full. In its [run of 19 Dec
 | `cbdiff ecb --list --since 2024` | List the decisions from that year on; the ECB's lists go back to 1999 |
 | `cbdiff ecb --timeline` | Set each decision of the latest two years against the one before it |
 | `cbdiff ecb --timeline --since 2026-07-23` | The same, starting from the decision of that day or from a year |
+| `cbdiff site DIR` | Write a site of static pages for both banks under `DIR`: front page, timelines and every comparison. See [Site](#site) |
+| `cbdiff site DIR --since 2021` | The same, starting each bank from that year or day |
 | `cbdiff BEFORE AFTER` | Compare two plain-text files |
 | `cbdiff --version` | Print the version |
 
 | Option | What it does |
 | --- | --- |
 | `--json` | Print the result as JSON instead of text |
-| `--html FILE` | Write the comparison to `FILE` as a web page and print only `wrote FILE`. Not together with `--json`, `--list` or `--timeline`. See [HTML report](#html-report) |
+| `--html FILE` | Write the comparison, or with `--timeline` the timeline, to `FILE` as a web page and print only `wrote FILE`. Not together with `--json` or `--list`. See [HTML report](#html-report) |
 | `--threshold 0.75` | Require more overlap before two sentences count as one modified sentence (default `0.6`) |
 | `--color always` | Use red and green even when the output is not a terminal. `never` turns colour off; the default, `auto`, uses it on a terminal unless `NO_COLOR` is set or `TERM` is `dumb` |
-| `--tone` | After the comparison, count the hawkish and dovish phrases of both statements and list them. Not together with `--list` or `--timeline`. See [Tone](#tone) |
+| `--tone` | After the comparison, count the hawkish and dovish phrases of both statements and list them; with `--timeline`, give the net tone of each statement. Not together with `--list`. See [Tone](#tone) |
 | `--lexicon FILE` | With `--tone`: count with the word list in `FILE` instead of the built-in one |
 | `--offline` | With `fomc` and `ecb`: use only pages that are already in the cache |
 | `--refresh` | With `fomc` and `ecb`: download pages again even when they are cached |
 | `--cache-dir DIR` | With `fomc` and `ecb`: keep downloaded pages in `DIR` |
 
-With `--json`, every sentence is an object with `kind`, `before`, `after`, `similarity` and `words`. For a modified sentence, `words` holds its runs of words in order, each with a `kind` (`unchanged`, `removed` or `added`) and a `text`; for the others it is `null`. `cbdiff BEFORE AFTER --json` prints the list of these objects; `cbdiff fomc --json` and `cbdiff ecb --json` print an object with `before` and `after` (the `date` and `url` of each statement) and the list under `changes`; with `--list --json` they print a list of `date` and `url` pairs. With `--timeline --json` they print a list with one object for each comparison: `before` and `after` (the `date` and `url` of the two statements), `sentences` (`unchanged`, `modified`, `added`, `removed`), `words` (`kept`, `added`, `removed`), `new` (the share of new words, or `null` for a statement without words) and `cosine`, both unrounded.
+With `--json`, every sentence is an object with `kind`, `before`, `after`, `similarity` and `words`. For a modified sentence, `words` holds its runs of words in order, each with a `kind` (`unchanged`, `removed` or `added`) and a `text`; for the others it is `null`. `cbdiff BEFORE AFTER --json` prints the list of these objects; `cbdiff fomc --json` and `cbdiff ecb --json` print an object with `before` and `after` (the `date` and `url` of each statement) and the list under `changes`; with `--list --json` they print a list of `date` and `url` pairs. With `--timeline --json` they print a list with one object for each comparison: `before` and `after` (the `date` and `url` of the two statements), `sentences` (`unchanged`, `modified`, `added`, `removed`), `words` (`kept`, `added`, `removed`), `new` (the share of new words, or `null` for a statement without words) and `cosine`, both unrounded. With `--tone` as well, each object gains `tone`: the `hawkish` and `dovish` counts of the later statement and its `net`.
 
 With `--tone`, the JSON gains a `tone` object. Its `before` and `after` each hold `hawkish`, `dovish`, `net` (`null` when no phrase was counted) and `hits`: every phrase with its `direction`, `topic`, `term`, `modifier`, `phrase` and the `sentence` it was found in. Its `change` holds the three differences, unrounded. For two files, `--json --tone` prints an object with `changes` and `tone` in place of the bare list.
 

@@ -71,6 +71,26 @@ def test_timeline_output_matches_the_recorded_pages(capsys):
     assert shown_after(command) == printed_by(*command.split()[1:], "--offline", "--cache-dir", recorded, capsys=capsys)
 
 
+def test_timeline_page_is_written_as_the_readme_shows(capsys, tmp_path, monkeypatch):
+    recorded = str(ROOT / "tests" / "fixtures")
+    command = "cbdiff fomc --timeline --since 2026-09-16 --html timeline.html"
+    assert f"```bash\n{command}\n```" in README
+    monkeypatch.chdir(tmp_path)
+    assert printed_by(*command.split()[1:], "--offline", "--cache-dir", recorded, capsys=capsys) == "wrote timeline.html"
+    assert (tmp_path / "timeline.html").read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
+
+
+def test_site_is_written_where_the_readme_says_and_announced_as_it_shows(capsys, tmp_path, monkeypatch):
+    command = "cbdiff site site --since 2026-09-10 --offline --cache-dir tests/fixtures"
+    arguments = command.split()[1:]
+    arguments[arguments.index("tests/fixtures")] = str(ROOT / "tests" / "fixtures")
+    monkeypatch.chdir(tmp_path)
+    assert shown_after(command) == printed_by(*arguments, capsys=capsys)
+    pages = sorted(set(re.findall(r"`(site/[^`]+\.html)`", README)))
+    written = sorted(str(page.relative_to(tmp_path)).replace("\\", "/") for page in (tmp_path / "site").rglob("*.html"))
+    assert pages == written
+
+
 def test_the_pictures_of_the_report_are_in_the_repository():
     pictures = re.findall(r'(?:srcset|src)="(docs/[^"]+)"', README)
     assert sorted(pictures) == ["docs/logo.svg", "docs/report-dark.png", "docs/report-light.png"]
