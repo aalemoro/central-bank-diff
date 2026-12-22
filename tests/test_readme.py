@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import os
 import re
 from pathlib import Path
 
@@ -85,7 +86,8 @@ def test_site_is_written_where_the_readme_says_and_announced_as_it_shows(capsys,
     arguments = command.split()[1:]
     arguments[arguments.index("tests/fixtures")] = str(ROOT / "tests" / "fixtures")
     monkeypatch.chdir(tmp_path)
-    assert shown_after(command) == printed_by(*arguments, capsys=capsys)
+    # The command names the front page with the separator of the system: site\\index.html on Windows.
+    assert shown_after(command) == printed_by(*arguments, capsys=capsys).replace(os.sep, "/")
     pages = sorted(set(re.findall(r"`(site/[^`]+\.html)`", README)))
     written = sorted(str(page.relative_to(tmp_path)).replace("\\", "/") for page in (tmp_path / "site").rglob("*.html"))
     assert pages == written
